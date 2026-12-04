@@ -193,8 +193,36 @@ function physics(dt){time+=dt;jumpBuffer=Math.max(0,jumpBuffer-dt);p.jumpSquash=
  if(tipClock>0){tipClock-=dt;if(tipClock<1)$('tip').style.opacity=Math.max(0,tipClock);if(tipClock<=0)$('tip').classList.add('hidden')}
  if(toastClock>0){toastClock-=dt;if(toastClock<=0)$('toast').textContent=''}
 }
+/* Krasjtekster for Game over-skjermen. Flere varianter per hindring, og samme
+   tekst kommer ikke to ganger på rad. Målgruppe: en åtteåring som skal le. */
+const crashTexts={
+ rock:['Steinen flyttet seg ikke. Steiner er veldig sta.','Asbjørn ga steinen en klem. Steinen klemte ikke tilbake.','Stein 1 – Asbjørn 0.'],
+ stump:['Stubben sto der i hundre år bare for å ta Asbjørn.','Au! Asbjørn fikk en splint i rumpa.','Stubben sier «stopp». Asbjørn sa «STUBBE-STOPP»!'],
+ ice:['Isklump i fjeset! Nå har Asbjørn is-snørr.','Asbjørn slikket på isblokka. Nå sitter tunga fast.','Asbjørn smakte på isen. Ingen sjokoladesmak.'],
+ log:['Stokken lå der først. Den bestemmer.','Asbjørn snublet i en stokk. Stokken sov videre.','Tømmerstokk 1 – Asbjørn 0.'],
+ gap:['Asbjørn tok en uplanlagt snødukk.','Hullet var dypere enn det så ut. Asbjørn fant en gammel vott.','Plopp! Bare skiene stikker opp. Som to antenner.'],
+ sign:['Skiltet sa «Pass opp!». Asbjørn leste det litt for sent.','Asbjørn kjørte på et skilt som advarte mot … Asbjørn.','Skiltet hadde rett.'],
+ moose:['Au, det var en elg! Vaffelen klarte seg.','Asbjørn fikk vaffel i ansiktet. Med syltetøy.','Elgen sa «unnskyld». Asbjørn sa «mmmfff».'],
+ penguin:['Pingvinen ringte ikke med bjella!','Pingvinen sier at Asbjørn skylder ham en ny sparkesykkel.','Pingvinen lo så mye at han nesten ramlet av.'],
+ snowman:['Snømannen vant! Asbjørn har snø i trusa.','Gulrotnesa havnet i Asbjørns nese. Eller var det omvendt?','Snømannen lager en snø-Asbjørn nå.'],
+ cheese:['Asbjørn ble litt ostehøvel.','Osten rullet over Asbjørn. Nå lukter han svette føtter.','Ost 1 – Asbjørn 0. Og hullene i osten ler.'],
+ beaver:['Beveren gnagde på skiene. Nå er de tannpirkere.','Beveren bygde en demning. Asbjørn er en del av den nå.','Beveren sier: «Du kjørte rett inn i byggeplassen min!»'],
+ dentist:['Ingen hull i tennene. Bare i kjørestilen.','Tannlegen sa «gap opp!». Asbjørn gapte. Med snø i.','Tannlegen fant null hull i tennene og én Asbjørn i snøen.'],
+ duck:['Badeanda hadde forkjørsrett. Tydeligvis.','Kvakk! Asbjørn ble badeleke.','Badeanda flyter. Asbjørn flyter ikke.'],
+ tractor:['Traktoren tutet. Asbjørn tutet tilbake. Med nesa.','Asbjørn kolliderte med en traktor. På ski. Bestefar blir imponert.','Tøff tøff … PLOPP!'],
+ bun:['Det var visst Asbjørns tur til å rulle.','Kanelbollen kjørte over Asbjørn. Nå er han kanel-Asbjørn.','Bollen hadde dårlig brems. Asbjørn hadde dårligere.'],
+ dog:['Hunden slikket Asbjørn i hele ansiktet. Sånn HELT.','Hunden var kulere. Den hadde solbriller.','Voff! Hunden trodde Asbjørn var en pinne.'],
+ ufo:['Romvesenet gir landingen terningkast to.','Romvesenene tok bilde. Asbjørn blir kjent på Mars.','Romvesenet ropte: «Ta meg til lederen din!» Asbjørn: «Mamma?»'],
+ sheep:['Sauen prompet. Asbjørn falt. Tilfeldig? Neppe.','Bææ! Asbjørn landet i en ullgenser med bein.','Asbjørn telte sauer. Så sovnet han i snøen.'],
+ piano:['Asbjørn spilte på helt feil tangenter.','Pling! Plong! PLASK!','Pianoet spilte en sang om Asbjørn. Den het «Au».'],
+ picnic:['Asbjørn landet midt i ekornenes nøttesalat.','Ekornene sier at Asbjørn ikke var invitert.','Asbjørn har nøtter i ørene nå.'],
+ treeball:['Treet traff! Treet har bedre sikte enn Asbjørn.','Asbjørn ble truffet av et TRE. Som KASTER. Hva?!','Trær kan ikke kaste snøball. Men dette kunne.'],
+ snowball:['Snøballen vant denne runden.','Snøballen gikk rett i munnen. Smakte … snø.','Pang! Asbjørn har snøball-skjegg nå.'],
+ landing:['Salto: flott. Landing: mer som en sokk.','Asbjørn landet på rumpa. Rumpa er OK.','Skiene pekte opp. Det er feil vei.','Saltoen fikk 10 poeng. Landingen fikk 2.'],
+ other:['Asbjørn trenger en ny lue!','Dette var ikke helt etter løypekartet.','To ski inn. Null ski ut!','Asbjørn prøver seg som snøengel.']
+};
 function crash(type){if(state!=='playing')return;state='crashing';combo=1;clearInput();sfx('crash');p.grounded=false;p.vy=-230;p.crashSpin=rand(6,10);p.vx*=.63;crashClock=0;snowBurst(p.x,p.y+25,35);$('pause').classList.add('hidden');$('tip').classList.add('hidden');$('touchLegend').classList.add('hidden');$('toast').textContent='Oi da!';
- const texts={moose:'Au, det var en elg! Vaffelen klarte seg.',cheese:'Asbjørn ble litt ostehøvel.',bun:'Det var visst Asbjørns tur til å rulle.',dentist:'Ingen hull i tennene. Bare i kjørestilen.',ufo:'Romvesenet gir landingen terningkast to.',gap:'Asbjørn tok en uplanlagt snødukk.',snowball:'Snøballen vant denne runden.',landing:'Salto: flott. Landing: mer som en sokk.',piano:'Asbjørn spilte på helt feil tangenter.',duck:'Badeanda hadde forkjørsrett. Tydeligvis.'};crashReason=texts[type]||['Asbjørn trenger en ny lue!','Dette var ikke helt etter løypekartet.','To ski inn. Null ski ut!','Asbjørn prøver seg som snøengel.'][Math.floor(Math.random()*4)];
+ const options=crashTexts[type]||crashTexts.other,fresh=options.filter(t=>t!==crashReason);crashReason=(fresh.length?fresh:options)[Math.floor(Math.random()*(fresh.length||options.length))];
  for(let i=0;i<5;i++)debris.push({x:p.x,y:p.y-15,vx:rand(-120,210),vy:rand(-370,-200),a:rand(0,6),spin:rand(-9,9),kind:i,life:3});updateAudio()}
 function crashPhysics(dt){time+=dt;crashClock+=dt;p.x+=p.vx*dt;p.vy+=860*dt;p.y+=p.vy*dt;p.angle+=p.crashSpin*dt;const g=ground(p.x)-19;if(p.y>g){p.y=g;p.vy=-Math.abs(p.vy)*.35;p.vx*=.985;p.crashSpin*=.99;if(Math.random()<.2)snowBurst(p.x,p.y+13,3)}for(const d of debris){d.x+=d.vx*dt;d.vy+=790*dt;d.y+=d.vy*dt;d.a+=d.spin*dt;if(d.y>ground(d.x)-4){d.y=ground(d.x)-4;d.vy=-Math.abs(d.vy)*.32;d.vx*=.96;d.spin*=.96}}updateEffects(dt);updateCamera(dt);if(crashClock>1.85)finishGame()}
 
