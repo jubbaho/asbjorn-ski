@@ -413,7 +413,8 @@ function drawPlayer(){const g=ground(p.x),height=Math.max(0,g-(p.y+31));ctx.save
 function drawObstacle(o){const x=o.x,y=obstacleY(o),t=o.type,w=o.w,h=o.h,v=visualTime+o.phase;ctx.save();ctx.translate(x,y);if(!overhead[t])ctx.rotate(angleAt(x)*.65);ellipse(0,2,w*.6,5,'#7b9daf35');
  if(t==='laundry'){
   // Klessnor mellom to stolper bak løypa, med truse, sokk og t-skjorte.
-  line([[-56,0],[-56,-165]],'#8c7466',4);line([[56,0],[56,-165]],'#8c7466',4);const ropeY=xx=>{const tt=(xx+56)/112;return -154+18*4*tt*(1-tt)};ctx.strokeStyle='#d9cfc0';ctx.lineWidth=2;ctx.beginPath();for(let xx=-56;xx<=56;xx+=8)xx===-56?ctx.moveTo(xx,ropeY(xx)):ctx.lineTo(xx,ropeY(xx));ctx.stroke();
+  // Hver stolpe går ned til bakken der den står, også i bratte bakker.
+  const postL=ground(x-56)-y+5,postR=ground(x+56)-y+5;line([[-56,postL],[-56,-165]],'#8c7466',4);line([[56,postR],[56,-165]],'#8c7466',4);const ropeY=xx=>{const tt=(xx+56)/112;return -154+18*4*tt*(1-tt)};ctx.strokeStyle='#d9cfc0';ctx.lineWidth=2;ctx.beginPath();for(let xx=-56;xx<=56;xx+=8)xx===-56?ctx.moveTo(xx,ropeY(xx)):ctx.lineTo(xx,ropeY(xx));ctx.stroke();
   const sw=Math.sin(v*2.2)*2,a=ropeY(-30),b=ropeY(0),c=ropeY(30);
   polygon([[-43,a],[-17,a],[-18+sw,-113],[-26+sw,-101],[-34+sw,-101],[-42+sw,-113]],'#f26d7d');rect(-43,a,26,5,2,'#ffb3bd');for(const [dx2,dy2] of [[-36,-122],[-25,-118],[-31,-110],[-22,-130]])circle(dx2+sw,dy2,2,'#fff');
   rect(-6+sw*.5,b,11,26,3,'#6cc3d5');rect(-6+sw*.5,b+8,11,4,0,'#fff3c4');rect(-6+sw*.5,b+17,11,4,0,'#fff3c4');ellipse(3+sw*.5,b+29,9,6,'#6cc3d5');
