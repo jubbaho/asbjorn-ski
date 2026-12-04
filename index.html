@@ -118,13 +118,13 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
    Bevegelige figurer holder seg innenfor sitt eget gruppeområde. */
 const common=['rock','stump','ice','log','gap','sign'];
 const weird=['moose','penguin','snowman','cheese','beaver','dentist','duck','tractor','bun','dog','ufo','sheep','piano','picnic','treeball'];
-const specs={laundry:[100,152],geese:[90,135],rock:[45,32],stump:[40,37],ice:[48,33],log:[69,28],gap:[82,8],sign:[43,60],moose:[87,84],penguin:[49,54],snowman:[47,63],cheese:[64,62],beaver:[64,43],dentist:[59,62],duck:[70,58],tractor:[83,65],bun:[65,63],dog:[72,47],ufo:[83,57],sheep:[65,53],piano:[78,65],picnic:[85,42],treeball:[48,61]};
-const intros={laundry:'Noen har hengt opp klesvasken midt i bakken!',geese:'Gjess i lavt flyvær!',moose:'En elg med vaffel. Helt vanlig tirsdag.',penguin:'Sparkesykkel? Her oppe?!',snowman:'Snømannen vil ha snøballkrig!',cheese:'Her kommer osten i full fart!',beaver:'Beveren har glemt å søke byggetillatelse.',dentist:'Tannlegetime i bakken? Nei takk!',duck:'Badeanda har tatt feil av badekaret.',tractor:'Traktoren har fått vinterføtter!',bun:'En kanelbolle med dårlig brems!',dog:'Denne hunden har skikkelig stil.',ufo:'De leter etter intelligent skiføre.',sheep:'Ull utenpå ull. Veldig varmt.',piano:'Pass opp for et flygel uten vinger!',picnic:'Ekornas piknik er visst midt i løypa.',treeball:'Trærne spiller skittent … med ren snø!'};
-const bubbles={laundry:'Ikke se!',geese:'Gakk gakk!',moose:'Nam!',penguin:'Pling!',snowman:'Ta imot!',cheese:'Ost og fart!',beaver:'Jobber her!',dentist:'Gap opp!',duck:'Kvakk!',tractor:'Tøff tøff!',bun:'Snurr!',dog:'Voff, så kult!',ufo:'Jordboer?',sheep:'Bææ!',piano:'Pling plong!',picnic:'Nøtt igjen!',treeball:'Snøball!'};
+const specs={laundry:[100,152],rock:[45,32],stump:[40,37],ice:[48,33],log:[69,28],gap:[82,8],sign:[43,60],moose:[87,84],penguin:[49,54],snowman:[47,63],cheese:[64,62],beaver:[64,43],dentist:[59,62],duck:[70,58],tractor:[83,65],bun:[65,63],dog:[72,47],ufo:[83,57],sheep:[65,53],piano:[78,65],picnic:[85,42],treeball:[48,61]};
+const intros={laundry:'Noen har hengt opp klesvasken midt i bakken!',moose:'En elg med vaffel. Helt vanlig tirsdag.',penguin:'Sparkesykkel? Her oppe?!',snowman:'Snømannen vil ha snøballkrig!',cheese:'Her kommer osten i full fart!',beaver:'Beveren har glemt å søke byggetillatelse.',dentist:'Tannlegetime i bakken? Nei takk!',duck:'Badeanda har tatt feil av badekaret.',tractor:'Traktoren har fått vinterføtter!',bun:'En kanelbolle med dårlig brems!',dog:'Denne hunden har skikkelig stil.',ufo:'De leter etter intelligent skiføre.',sheep:'Ull utenpå ull. Veldig varmt.',piano:'Pass opp for et flygel uten vinger!',picnic:'Ekornas piknik er visst midt i løypa.',treeball:'Trærne spiller skittent … med ren snø!'};
+const bubbles={laundry:'Ikke se!',moose:'Nam!',penguin:'Pling!',snowman:'Ta imot!',cheese:'Ost og fart!',beaver:'Jobber her!',dentist:'Gap opp!',duck:'Kvakk!',tractor:'Tøff tøff!',bun:'Snurr!',dog:'Voff, så kult!',ufo:'Jordboer?',sheep:'Bææ!',piano:'Pling plong!',picnic:'Nøtt igjen!',treeball:'Snøball!'};
 /* Dukk-hindringer henger over løypa: Asbjørn treffer dem hvis hodet er over
-   low og føttene under high (piksler over bakken). De kan dukkes under eller
-   hoppes over med et høyt hopp. */
-const overhead={laundry:{low:100,high:152},geese:{low:100,high:135}};
+   low og føttene under high (piksler over bakken). Klessnora kan dukkes under
+   eller hoppes over med et høyt hopp. */
+const overhead={laundry:{low:100,high:152}};
 function makeObstacle(type,x,group){const [w,h]=specs[type];return {id:nextId++,type,x,baseX:x,w,h,group,phase:rand(0,TAU),notified:false,shot:false,motion:0,hop:0}}
 function spawnObstacles(){const horizon=p.x+Math.max(1600,W/scale+700);while(nextObstacle<horizon){const meters=nextObstacle/10,diff=clamp(meters/1500,0,1),diff2=clamp((meters-1500)/2500,0,1);if(meters>550&&mod(meters,1200)>990){nextObstacle+=650;continue}let x=nextObstacle;
  // Unngå skarpe ramper og krev et oversiktlig innkjøringsområde.
@@ -133,8 +133,8 @@ function spawnObstacles(){const horizon=p.x+Math.max(1600,W/scale+700);while(nex
  const odd=meters>110&&Math.random()<.22+diff*.48;let type=odd?weird[Math.floor(Math.random()*weird.length)]:common[Math.floor(Math.random()*common.length)];
  if(meters<120)type=['rock','stump','ice'][Math.floor(Math.random()*3)];
  // Dukk-hindringer fra 260 m; ikke i de bratteste partiene, der hodehøyden varierer mye.
- const ducking=meters>260&&Math.abs(slope(x))<.42&&Math.random()<.16+.06*diff;if(ducking)type=Math.random()<.5?'laundry':'geese';
- const group=nextId,o=makeObstacle(type,x,group);if(meters>550&&odd&&['cheese','bun','penguin','duck','geese'].includes(type))o.motion=1;if(meters>950&&['sheep','penguin'].includes(type)||meters>1500&&['dog','duck'].includes(type)&&Math.random()<diff2+.3)o.hop=1;obstacles.push(o);
+ const ducking=meters>260&&Math.abs(slope(x))<.42&&Math.random()<.16+.06*diff;if(ducking)type='laundry';
+ const group=nextId,o=makeObstacle(type,x,group);if(meters>550&&odd&&['cheese','bun','penguin','duck'].includes(type))o.motion=1;if(meters>950&&['sheep','penguin'].includes(type)||meters>1500&&['dog','duck'].includes(type)&&Math.random()<diff2+.3)o.hop=1;obstacles.push(o);
  let width=o.w;
  // Etter 1500 m: oftere par, og etter en dukk-hindring kan det komme noe å hoppe over.
  if(ducking&&meters>1500&&Math.random()<.15+.35*diff2){const partner=makeObstacle(['rock','stump','ice'][Math.floor(Math.random()*3)],x+300,group);obstacles.push(partner);width+=300}
@@ -226,7 +226,6 @@ function physics(dt){time+=dt;jumpBuffer=Math.max(0,jumpBuffer-dt);p.jumpSquash=
    tekst kommer ikke to ganger på rad. Målgruppe: en åtteåring som skal le. */
 const crashTexts={
  laundry:['Asbjørn fikk en truse på hodet. Ikke hans egen.','Klessnora vant. Nå har Asbjørn en sokk i munnen.','Asbjørn har verdens rareste lue nå: en truse med prikker.'],
- geese:['Gakk gakk! Gåsa vant.','Asbjørn fikk fjær i nesa. ATSJO!','Gjessene fløy i V-formasjon. Asbjørn landet i S-formasjon.'],
  rock:['Steinen flyttet seg ikke. Steiner er veldig sta.','Asbjørn ga steinen en klem. Steinen klemte ikke tilbake.','Stein 1 – Asbjørn 0.'],
  stump:['Stubben sto der i hundre år bare for å ta Asbjørn.','Au! Asbjørn fikk en splint i rumpa.','Stubben sier «stopp». Asbjørn sa «STUBBE-STOPP»!'],
  ice:['Isklump i fjeset! Nå har Asbjørn is-snørr.','Asbjørn slikket på isblokka. Nå sitter tunga fast.','Asbjørn smakte på isen. Ingen sjokoladesmak.'],
@@ -381,13 +380,6 @@ function drawObstacle(o){const x=o.x,y=obstacleY(o),t=o.type,w=o.w,h=o.h,v=visua
   rect(-6+sw*.5,b,11,26,3,'#6cc3d5');rect(-6+sw*.5,b+8,11,4,0,'#fff3c4');rect(-6+sw*.5,b+17,11,4,0,'#fff3c4');ellipse(3+sw*.5,b+29,9,6,'#6cc3d5');
   polygon([[19,c],[41,c],[47,c+9],[42,c+13],[40,-104],[20,-104],[18,c+13],[13,c+9]],'#ffd45e');circle(30,c+14,3,'#f08c4b');
   for(const px of [-38,-22,0,24,36])rect(px-1.5,ropeY(px)-4,3,7,1,'#a97c5a')
- }
- else if(t==='geese'){
-  // Tre gjess i V-formasjon som flyr mot Asbjørn i hodehøyde.
-  for(const [i,gx,gy] of [[0,-28,-107],[1,2,-114],[2,30,-120]]){const cy=gy+Math.sin(v*2+i)*2.5,flap=Math.sin(v*9+i*1.3);
-   polygon([[gx-4,cy-2],[gx+8,cy-2],[gx+10,cy-4-flap*11]],'#d9d3c6');ellipse(gx,cy,13,6,'#f4f0e6');polygon([[gx+11,cy-2],[gx+19,cy-5],[gx+18,cy+2]],'#e2dccf');
-   line([[gx-9,cy-2],[gx-18,cy-7]],'#f4f0e6',4);circle(gx-20,cy-8,4.3,'#f4f0e6');polygon([[gx-23,cy-9],[gx-30,cy-7],[gx-23,cy-5]],'#f39b3c');circle(gx-21,cy-9.5,1.1,'#263e4e');
-   polygon([[gx-4,cy+1],[gx+8,cy+1],[gx+11,cy+4+flap*9]],'#ece6da')}
  }
  else if(t==='rock'){polygon([[-w/2,0],[-w*.45,-h*.6],[-w*.15,-h],[w*.24,-h*.93],[w*.5,-h*.38],[w*.45,0]],'#8798aa');polygon([[-w*.4,-h*.55],[-w*.15,-h],[w*.24,-h*.93],[w*.36,-h*.6],[4,-h*.72],[-5,-h*.54]],'#f0f8ff');line([[-3,-h*.57],[4,-7],[17,-5]],'#647c93',2)}
  else if(t==='stump'){rect(-19,-32,38,31,4,'#9a6551');ellipse(0,-32,20,7,'#e4bc84');ellipse(0,-32,12,4,'#ae7c55');ellipse(0,-32,7,2.3,'#deb788');line([[-10,-24],[-11,-6]],'#744d43',3);line([[9,-21],[12,-7]],'#744d43',3);ellipse(-12,-34,10,3,'#f8fdff')}
