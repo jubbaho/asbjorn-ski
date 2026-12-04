@@ -25,6 +25,8 @@
    Terrenget og synlige objekter er begrenset til området ved kameraet.
    ================================================================ */
 const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+// roundRect finnes først fra Safari 16 / Firefox 112. Enkel reserve for eldre nettbrett.
+if(!ctx.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){r=Math.max(0,Math.min(+r||0,Math.abs(w)/2,Math.abs(h)/2));this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath()};
 const $=id=>document.getElementById(id), TAU=Math.PI*2, STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
 const mod=(a,b)=>((a%b)+b)%b, norm=a=>mod(a+Math.PI,TAU)-Math.PI;
@@ -81,14 +83,20 @@ function curvature(x){return (ground(x+5)-2*ground(x)+ground(x-5))/25}
 function trimWorld(){const lo=Math.floor((camX-600)/CHUNK),hi=Math.floor((camX+W/scale+900)/CHUNK);for(const id of chunks.keys())if(id<lo||id>hi)chunks.delete(id);obstacles=obstacles.filter(o=>o.x>p.x-650);tracks=tracks.filter(t=>t.x>camX-100);if(tracks.length>240)tracks.splice(0,tracks.length-240);projectiles=projectiles.filter(q=>q.life>0&&q.x>camX-150)}
 
 /* ------------------------------- INPUT ------------------------------- */
-const keys=new Set(),touches=new Map();
-let jumpBuffer=0,jumpHeld=false,duck=false,turn=0;
-function clearInput(){keys.clear();touches.clear();jumpBuffer=0;jumpHeld=false;duck=false;turn=0}
-function readInput(){let left=keys.has('ArrowLeft')||keys.has('KeyA'),right=keys.has('ArrowRight')||keys.has('KeyD'),touchRight=false;for(const side of touches.values()){if(side==='right'){right=true;touchRight=true}else left=true}turn=(right?1:0)-(left?1:0);duck=keys.has('ArrowDown')||keys.has('KeyS');jumpHeld=keys.has('Space')||keys.has('ArrowUp')||touchRight}
+/* En berøring på høyre side som startet et hopp (lift) gir først ekstra høyde
+   i løftefasen (LIFT sekunder) og går deretter over til salto forlengs. Et nytt
+   trykk i luften roterer med en gang. Slik kolliderer ikke «hold for høyde»
+   med «hold for salto» på berøringsskjerm. */
+const keys=new Set(),touches=new Map(),LIFT=.32;
+let jumpBuffer=0,jumpHeld=false,duck=false,overAt=0;
+function clearInput(){keys.clear();touches.clear();jumpBuffer=0;jumpHeld=false;duck=false}
+function readInput(){let touchRight=false;for(const t of touches.values())if(t.side==='right')touchRight=true;duck=keys.has('ArrowDown')||keys.has('KeyS');jumpHeld=keys.has('Space')||keys.has('ArrowUp')||touchRight}
+function currentTurn(){let left=keys.has('ArrowLeft')||keys.has('KeyA'),right=keys.has('ArrowRight')||keys.has('KeyD');for(const t of touches.values()){if(t.side==='left')left=true;else if(!t.lift||p.airTime>=LIFT)right=true}return (right?1:0)-(left?1:0)}
+function restartReady(){return state!=='over'||performance.now()-overAt>700}
 function queueJump(){jumpBuffer=.17}
-window.addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyA','KeyD','KeyS','KeyP','Escape','KeyR'].includes(e.code))e.preventDefault();if(e.repeat)return;initAudio();if(e.code==='KeyP'||e.code==='Escape'){if(state==='playing'||state==='paused')togglePause();return}if((state==='over'||state==='menu')&&(e.code==='Space'||e.code==='KeyR')){startGame();return}if(state==='paused'){if(e.code==='Space')togglePause();return}if(state==='playing'){keys.add(e.code);if(e.code==='Space'||e.code==='ArrowUp')queueJump();readInput()}});
+window.addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyA','KeyD','KeyS','KeyP','Escape','KeyR'].includes(e.code))e.preventDefault();if(e.repeat)return;initAudio();if(e.code==='KeyP'||e.code==='Escape'){if(state==='playing'||state==='paused')togglePause();return}if((state==='over'||state==='menu')&&(e.code==='Space'||e.code==='KeyR')){if(restartReady())startGame();return}if(state==='paused'){if(e.code==='Space')togglePause();return}if(state==='playing'){keys.add(e.code);if(e.code==='Space'||e.code==='ArrowUp')queueJump();readInput()}});
 window.addEventListener('keyup',e=>{keys.delete(e.code);readInput()});
-canvas.addEventListener('pointerdown',e=>{if(state!=='playing')return;e.preventDefault();initAudio();const side=e.clientX<W/2?'left':'right';touches.set(e.pointerId,side);try{canvas.setPointerCapture(e.pointerId)}catch(err){}if(side==='right')queueJump();readInput()});
+canvas.addEventListener('pointerdown',e=>{if(state!=='playing')return;e.preventDefault();initAudio();const side=e.clientX<W/2?'left':'right';touches.set(e.pointerId,{side,lift:false});try{canvas.setPointerCapture(e.pointerId)}catch(err){}if(side==='right')queueJump();readInput()});
 function releasePointer(e){touches.delete(e.pointerId);readInput()}
 canvas.addEventListener('pointerup',releasePointer);canvas.addEventListener('pointercancel',releasePointer);canvas.addEventListener('lostpointercapture',releasePointer);
 window.addEventListener('blur',()=>{if(state==='playing')togglePause();clearInput()});
@@ -134,13 +142,25 @@ function startGame(){initAudio();seed=Math.floor(rand(1,100000));chunks.clear();
 function togglePause(){if(state==='playing'){setState('paused');clearInput();$('tip').classList.add('hidden')}else if(state==='paused'){initAudio();setState('playing');lastStamp=0;accumulator=0;clearInput()}}
 function score(){return Math.floor(Math.max(0,(p.x-80)/10)+scoreBonus)}
 function updateHUD(){$('score').textContent=fmt(score());$('meters').textContent=fmt((p.x-80)/10)+' m';$('combo').textContent='×'+combo}
-function finishGame(){const total=score();newRecord=total>highScore;if(newRecord){highScore=total;save('asbjorn-ski-record-v1',highScore)}$('finalScore').textContent=fmt(total);$('finalDistance').textContent=fmt((p.x-80)/10)+' m';$('finalFlips').textContent=totalFlips;$('finalCombo').textContent='×'+bestCombo;$('finalRecord').textContent=fmt(highScore);$('recordLabel').textContent=newRecord?'Ny rekord!':'Rekord';$('crashText').textContent=crashReason;$('startRecord').textContent='Rekord: '+fmt(highScore)+' poeng';$('toast').textContent='';setState('over')}
-$('start').onclick=startGame;$('retry').onclick=startGame;$('restartPause').onclick=startGame;$('resume').onclick=togglePause;$('pause').onclick=togglePause;
+function finishGame(){const total=score();newRecord=total>highScore;if(newRecord){highScore=total;save('asbjorn-ski-record-v1',highScore)}$('finalScore').textContent=fmt(total);$('finalDistance').textContent=fmt((p.x-80)/10)+' m';$('finalFlips').textContent=totalFlips;$('finalCombo').textContent='×'+bestCombo;$('finalRecord').textContent=fmt(highScore);$('recordLabel').textContent=newRecord?'Ny rekord!':'Rekord';$('crashText').textContent=crashReason;$('startRecord').textContent='Rekord: '+fmt(highScore)+' poeng';$('toast').textContent='';overAt=performance.now();setState('over')}
+$('start').onclick=startGame;$('retry').onclick=()=>{if(restartReady())startGame()};$('restartPause').onclick=startGame;$('resume').onclick=togglePause;$('pause').onclick=togglePause;
 
 /* --------------------- FYSIKK / SALTOER / KOLLISJONER --------------------- */
 function resetAir(){p.airTime=0;p.turnProgress=0;p.turnDirection=0;p.flips=0;p.front=0;p.back=0;p.tricking=false}
-function jump(){p.grounded=false;p.coyote=0;p.vy=slope(p.x)*p.vx-570;p.jumpSquash=.17;resetAir();jumpBuffer=0;snowBurst(p.x,p.y+31,10);sfx('jump')}
-function awardLanding(){const error=Math.abs(norm(p.angle-angleAt(p.x)));if(error>35*Math.PI/180){crash('landing');return false}
+function jump(){p.grounded=false;p.coyote=0;p.vy=slope(p.x)*p.vx-570;p.jumpSquash=.17;resetAir();jumpBuffer=0;for(const t of touches.values())if(t.side==='right')t.lift=true;snowBurst(p.x,p.y+31,10);sfx('jump')}
+/* Tilgivende landing: under SAFE er alt fint, mellom SAFE og WOBBLE blir det en
+   vaklete landing (mindre fart, halve saltopoeng, kombo øker ikke), og først over
+   WOBBLE krasjer Asbjørn. ASSIST er hvor nær bakkevinkelen han må være for at
+   landingshjelpen retter ham opp når rotasjonen slippes. */
+const DEG=Math.PI/180,SAFE=45*DEG,WOBBLE=65*DEG,ASSIST=60*DEG;
+function countFlip(dir){p.flips++;if(dir>0)p.front++;else p.back++;sfx('flip');sparkBurst(p.x,p.y,6);popup(p.flips+' × salto',p.x,p.y-73,'#ffffff')}
+function awardLanding(){const error=Math.abs(norm(p.angle-angleAt(p.x)));if(error>WOBBLE){crash('landing');return false}
+ // En nesten fullført salto som lander trygt, teller som hel.
+ if(p.tricking&&p.turnProgress>=TAU-SAFE){p.turnProgress=0;countFlip(p.turnDirection)}
+ const wobbly=error>SAFE;
+ if(wobbly){p.vx*=.8;p.boost=0;p.jumpSquash=.3;sfx('land');snowBurst(p.x,p.y+31,18);p.grounded=true;p.y=ground(p.x)-31;p.angle=angleAt(p.x);p.vy=slope(p.x)*p.vx;
+  if(p.flips){const points=Math.round((100*p.flips+(p.flips>=2?(p.flips-1)*100:0))*combo/2);scoreBonus+=points;totalFlips+=p.flips;popup('Vaklete salto! +'+points,p.x,p.y-85,'#ffc58a')}else popup('Oi, nære på!',p.x,p.y-85,'#ffc58a');
+  resetAir();return true}
  p.grounded=true;p.y=ground(p.x)-31;p.angle=angleAt(p.x);p.vy=slope(p.x)*p.vx;p.jumpSquash=.15;sfx('land');snowBurst(p.x,p.y+31,12+6*p.flips);
  const perfect=error<9*Math.PI/180&&p.airTime>.32;
  if(p.flips){combo=Math.min(combo+1,8);bestCombo=Math.max(bestCombo,combo);const comboBonus=p.flips>=2?(p.flips-1)*100:0,mixed=p.front>0&&p.back>0?180:0,points=(100*p.flips+comboBonus+mixed)*combo;scoreBonus+=points;totalFlips+=p.flips;p.boost=Math.min(200,p.boost+45*p.flips);let label=p.flips===1?'Salto!':p.flips===2?'Dobbel salto!':p.flips===3?'Trippel salto!':p.flips+' saltoer!';if(mixed)label='Frem og tilbake!';popup(label+' +'+points,p.x,p.y-85,'#ffdc70');sfx('perfect')}
@@ -151,9 +171,10 @@ function physics(dt){time+=dt;jumpBuffer=Math.max(0,jumpBuffer-dt);p.jumpSquash=
  const base=clamp(315+((p.x-80)/10)*.105,315,620),s=slope(p.x),desired=base+p.boost+(duck&&p.grounded?55:0)+clamp((s-.23)*105,-42,47);p.vx=lerp(p.vx,desired,dt*.7);p.vx=clamp(p.vx,240,820);
  if(jumpBuffer>0&&(p.grounded||p.coyote>0))jump();const oldX=p.x,oldY=p.y;p.x+=p.vx*dt;
  if(p.grounded){const normal=curvature(p.x)*p.vx*p.vx;if(normal>900&&!duck){p.grounded=false;p.vy=s*p.vx;resetAir();p.coyote=.105}else{p.y=ground(p.x)-31;p.angle=angleAt(p.x);p.vy=slope(p.x)*p.vx;p.coyote=.105;if(time-lastTrack>.042){tracks.push({x:p.x,y:p.y+31,a:p.angle});lastTrack=time}if(Math.random()<dt*(duck?75:34))snowBurst(p.x-17,p.y+29,1)}}
- if(!p.grounded){p.airTime+=dt;p.coyote=Math.max(0,p.coyote-dt);const gravity=jumpHeld&&p.airTime<.32&&p.vy<0?350:860;p.vy+=gravity*dt;p.y+=p.vy*dt;
-  if(turn){if(!p.tricking){p.tricking=true;p.turnProgress=0}if(p.turnDirection!==turn){p.turnProgress=0;p.turnDirection=turn}const rotation=turn*8.2*dt;p.angle+=rotation;p.turnProgress+=Math.abs(rotation);while(p.turnProgress>=TAU){p.turnProgress-=TAU;p.flips++;if(turn>0)p.front++;else p.back++;sfx('flip');sparkBurst(p.x,p.y,6);popup(p.flips+' × salto',p.x,p.y-73,'#ffffff')}}
+ if(!p.grounded){p.airTime+=dt;p.coyote=Math.max(0,p.coyote-dt);const gravity=jumpHeld&&p.airTime<LIFT&&p.vy<0?350:860;p.vy+=gravity*dt;p.y+=p.vy*dt;
+  const turn=currentTurn();if(turn){if(!p.tricking){p.tricking=true;p.turnProgress=0}if(p.turnDirection!==turn){p.turnProgress=0;p.turnDirection=turn}const rotation=turn*8.2*dt;p.angle+=rotation;p.turnProgress+=Math.abs(rotation);while(p.turnProgress>=TAU){p.turnProgress-=TAU;countFlip(turn)}}
   else if(!p.tricking){p.angle+=norm(angleAt(p.x)-p.angle)*Math.min(1,dt*5)}
+  else{const err=norm(angleAt(p.x)-p.angle);if(Math.abs(err)<ASSIST)p.angle+=err*Math.min(1,dt*3.5)}
   const gy=ground(p.x)-31;if(p.y>=gy&&p.vy>=slope(p.x)*p.vx-20){p.y=gy;if(!awardLanding())return;if(jumpBuffer>0)jump()}
  }
  if(p.grounded&&Math.abs(p.x-oldX)>0&&p.y-oldY>30){p.grounded=false;p.y=oldY;p.vy=0;resetAir()}
@@ -195,7 +216,12 @@ function background(){const e=environment(),v=visualTime,x=p?p.x:previewX,g=ctx.
  // Skyer.
  ctx.save();ctx.globalAlpha=.34-e.night*.18;for(let i=0;i<7;i++){let cx=mod(i*241-x*.045+v*2,W+280)-140,cy=H*(.14+hash(i+20)*.22);ellipse(cx,cy,65,12,'#fff');ellipse(cx-20,cy-9,32,16,'#fff');ellipse(cx+22,cy-7,39,17,'#fff')}ctx.restore();
  // 1. Fjerne fjell.
- const mountainSpacing=260,offset=x*.065;for(let i=Math.floor(offset/mountainSpacing)-1;i<(offset+W)/mountainSpacing+2;i++){const mx=i*mountainSpacing-offset,peak=H*.33-hash(i+11)*H*.13,base=H*.70;polygon([[mx-160,base],[mx+100,peak],[mx+340,base]],rgb(e.mount.map(c=>c+19)));polygon([[mx+100,peak],[mx+21,peak+112],[mx+78,peak+88],[mx+113,peak+117],[mx+147,peak+78]],e.night>.65?'#b5c9df':'#f0f5fb')}
+ const mountainSpacing=260,offset=x*.065;for(let i=Math.floor(offset/mountainSpacing)-1;i<(offset+W)/mountainSpacing+2;i++){const mx=i*mountainSpacing-offset,peak=H*.33-hash(i+11)*H*.13,base=H*.70;polygon([[mx-160,base],[mx+100,peak],[mx+340,base]],rgb(e.mount.map(c=>c+19)));
+  // Snølua følger fjellsidene: kantpunktene ligger på sidene, og den nedre kanten
+  // er takkete. Dybden er en andel av fjellhøyden, så den passer alle skjermstørrelser.
+  const h=base-peak,at=(side,f)=>[mx+100+side*f,peak+h*f],fL=.27+hash(i+31)*.1,fR=.24+hash(i+37)*.1,cap=[[mx+100,peak],at(240,fR)];
+  for(let k=1;k<6;k++){const t=k/6,f=lerp(fR,fL,t)+(k%2?.06+hash(i+k*7)*.05:-.05),c=at(lerp(240,-260,t),lerp(fR,fL,t));cap.push([c[0]+(hash(i+k*13)-.5)*10,peak+h*f])}
+  cap.push(at(-260,fL));polygon(cap,e.night>.65?'#b5c9df':'#f0f5fb')}
  // 2. Åser og skog på mellomavstand.
  ctx.fillStyle=rgb(e.mount);ctx.beginPath();ctx.moveTo(0,H);for(let sx=-20;sx<W+30;sx+=20)ctx.lineTo(sx,H*.60+Math.sin((sx+x*.15)/170)*24+Math.sin((sx+x*.15)/71)*8);ctx.lineTo(W,H);ctx.fill();
  const off=x*.22;for(let i=Math.floor(off/49)-2;i<(off+W)/49+2;i++){const sx=i*49-off,by=H*.66+Math.sin(i*.63)*17;fir(sx,by,.52+hash(i+3)*.45,rgb(e.trees),false)}
@@ -230,7 +256,7 @@ function drawBoy(x,y,a,opts={}){const air=opts.air,crashed=opts.crashed,du=opts.
  ctx.restore();
 }
 function drawPlayer(){const g=ground(p.x),height=Math.max(0,g-(p.y+31));ctx.save();ctx.translate(p.x,g+3);ctx.rotate(angleAt(p.x));ellipse(0,0,Math.max(10,32-height*.05),4,'rgba(47,86,112,'+clamp(.23-height/1700,.04,.23)+')');ctx.restore();const worried=state==='crashing'||obstacles.some(o=>o.x>p.x&&o.x-p.x<105&&p.y+31>obstacleY(o)-o.h);drawBoy(p.x,p.y,p.angle,{air:!p.grounded,crashed:state==='crashing'||state==='over',duck:p.duckAmount,squash:p.jumpSquash,worried});
- if(!p.grounded&&p.tricking&&state==='playing'){const err=Math.abs(norm(p.angle-angleAt(p.x)));const color=err<35*Math.PI/180?'#3abe9a':'#ed9d52';ctx.save();ctx.translate(p.x,p.y);ctx.rotate(angleAt(p.x));ctx.globalAlpha=.7;line([[-23,48],[23,48]],color,3);ctx.restore()}
+ if(!p.grounded&&p.tricking&&state==='playing'){const err=Math.abs(norm(p.angle-angleAt(p.x)));const color=err<SAFE?'#3abe9a':err<WOBBLE?'#ed9d52':'#e5525b';ctx.save();ctx.translate(p.x,p.y);ctx.rotate(angleAt(p.x));ctx.globalAlpha=.7;line([[-23,48],[23,48]],color,3);ctx.restore()}
  if(p.boost>20&&p.grounded){for(let i=0;i<3;i++)line([[p.x-45-i*12,p.y-3+i*10],[p.x-70-i*18,p.y-3+i*10]],'#a0e9e9aa',2)}
 }
 
