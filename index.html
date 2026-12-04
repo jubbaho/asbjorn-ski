@@ -13,7 +13,7 @@
 <canvas id="game" aria-label="Asbjørn står på ski. Mellomrom hopper, piltastene styrer salto. Hjelp finnes på startskjermen."></canvas>
 <div id="hud" class="hidden"><div class="caption">POENG</div><div id="score" class="score">0</div><div class="stats"><span id="meters">0 m</span><span id="combo" class="combo">×1</span></div></div>
 <div class="top"><button id="sound" class="icon" aria-label="Slå av lyd" title="Lyd av/på"></button><button id="pause" class="icon hidden" aria-label="Sett spillet på pause" title="Pause (P / Esc)">Ⅱ</button></div>
-<div id="startScreen" class="overlay"><section class="card"><div class="eyebrow">Snø • salto • små overraskelser</div><h1>Asbjørn<br><span>står på ski</span></h1><p class="lead">En gutt. To ski. En elg med vaffel.<br>Hvor langt kommer du?</p><button id="start" class="primary">Ut i bakken!</button><div class="divider"></div><div class="controls"><b>PC:</b> <kbd>Mellomrom / ↑</kbd> hopp · <kbd>→ / D</kbd> forlengs<br><kbd>← / A</kbd> baklengs · <kbd>↓ / S</kbd> dukk · <kbd>P</kbd> pause<br><b>Berøring:</b> høyre side hopper, hold for salto.<br>Hold venstre side i luften for baklengs salto.<br>Hold hopp litt lenger for mer høyde.<br>Slipp rotasjonen og land med skiene mot snøen!</div><p id="startRecord" class="record">Rekord: 0 poeng</p></section></div>
+<div id="startScreen" class="overlay"><section class="card"><div class="eyebrow">Snø • salto • små overraskelser</div><h1>Asbjørn<br><span>står på ski</span></h1><p class="lead">En gutt. To ski. En elg med vaffel.<br>Hvor langt kommer du?</p><button id="start" class="primary">Ut i bakken!</button><div class="divider"></div><div class="controls"><b>PC:</b> <kbd>Mellomrom / ↑</kbd> hopp · <kbd>→ / D</kbd> forlengs<br><kbd>← / A</kbd> baklengs · <kbd>↓ / S</kbd> dukk · <kbd>P</kbd> pause<br><b>Berøring:</b> høyre side hopper, hold for salto.<br>Hold venstre side i luften for baklengs salto.<br>Hold hopp litt lenger for mer høyde.<br>Slipp rotasjonen og land med skiene mot snøen!<br>Salto etter salto gir kombo – et vanlig hopp bryter den.</div><p id="startRecord" class="record">Rekord: 0 poeng</p></section></div>
 <div id="pauseScreen" class="overlay hidden"><section class="card"><div class="eyebrow">En liten kakaopause</div><h2>Bakken venter!</h2><p class="lead">Slipp rotasjonen før du lander.<br>Skiene skal følge vinkelen på bakken.</p><button id="resume" class="primary">Fortsett</button><button id="restartPause" class="secondary">Start på nytt</button></section></div>
 <div id="overScreen" class="overlay hidden"><section class="card"><div class="eyebrow">En myk landing … nesten</div><h2>Game over</h2><p id="crashText" class="lead"></p><div class="results"><div class="result big"><span>Poeng</span><strong id="finalScore">0</strong></div><div class="result"><span>Distanse</span><strong id="finalDistance">0 m</strong></div><div class="result"><span>Saltoer</span><strong id="finalFlips">0</strong></div><div class="result"><span>Beste kombinasjon</span><strong id="finalCombo">×1</strong></div><div class="result"><span id="recordLabel">Rekord</span><strong id="finalRecord">0</strong></div></div><button id="retry" class="primary">Prøv igjen</button><div class="controls">Mellomrom eller R = rett ut i bakken igjen</div></section></div>
 <div id="tip" class="hidden"></div><div id="toast" aria-live="polite"></div><div id="touchLegend" class="hidden"><span>↶ BAKLENGS</span><span>HOPP / FORLENGS ↷</span></div>
@@ -35,7 +35,7 @@ const fmt=n=>Math.floor(n).toLocaleString('nb-NO');
 let W=innerWidth,H=innerHeight,DPR=1,scale=1,camX=0,camY=0;
 let state='menu',time=0,visualTime=0,accumulator=0,lastStamp=0,previewX=0;
 let p,obstacles=[],particles=[],tracks=[],debris=[],popups=[],projectiles=[],chunks=new Map();
-let nextObstacle=950,nextId=1,scoreBonus=0,combo=1,bestCombo=1,totalFlips=0,crashClock=0,crashReason='',newRecord=false;
+let nextObstacle=950,nextId=1,scoreBonus=0,combo=1,comboClock=0,bestCombo=1,totalFlips=0,crashClock=0,crashReason='',newRecord=false;
 let toastClock=0,tipClock=0,seen=new Set(),lastTrack=0,seed=1,highScore=0,tutorialSeen=false,muted=false;
 try{highScore=Number(localStorage.getItem('asbjorn-ski-record-v1'))||0;tutorialSeen=localStorage.getItem('asbjorn-ski-help-v1')==='1';muted=localStorage.getItem('asbjorn-ski-muted-v1')==='1'}catch(e){}
 function save(key,value){try{localStorage.setItem(key,String(value))}catch(e){}}
@@ -134,47 +134,58 @@ function tickObstacles(dt){for(const o of obstacles){if(o.motion)o.x=o.baseX+Mat
 /* --------------------- SPILLTILSTANDER / UI / LAGRING --------------------- */
 function setState(s){state=s;$('startScreen').classList.toggle('hidden',s!=='menu');$('pauseScreen').classList.toggle('hidden',s!=='paused');$('overScreen').classList.toggle('hidden',s!=='over');$('hud').classList.toggle('hidden',s==='menu');$('pause').classList.toggle('hidden',!['playing','paused'].includes(s));$('pause').textContent=s==='paused'?'▶':'Ⅱ';$('pause').setAttribute('aria-label',s==='paused'?'Fortsett spillet':'Sett spillet på pause');$('touchLegend').classList.toggle('hidden',s!=='playing'||!matchMedia('(pointer:coarse)').matches);updateAudio()}
 function toast(text,duration=2){$('toast').textContent=text;toastClock=duration}
-function startGame(){initAudio();seed=Math.floor(rand(1,100000));chunks.clear();obstacles=[];particles=[];tracks=[];debris=[];popups=[];projectiles=[];nextId=1;nextObstacle=950;time=0;scoreBonus=0;combo=1;bestCombo=1;totalFlips=0;lastTrack=0;crashClock=0;toastClock=0;newRecord=false;$('toast').textContent='';clearInput();
+function startGame(){initAudio();seed=Math.floor(rand(1,100000));chunks.clear();obstacles=[];particles=[];tracks=[];debris=[];popups=[];projectiles=[];nextId=1;nextObstacle=950;time=0;scoreBonus=0;combo=1;comboClock=0;bestCombo=1;totalFlips=0;lastTrack=0;crashClock=0;toastClock=0;newRecord=false;$('toast').textContent='';clearInput();
  p={x:80,y:ground(80)-31,vx:315,vy:0,angle:angleAt(80),grounded:true,coyote:.105,boost:0,airTime:0,turnProgress:0,turnDirection:0,flips:0,front:0,back:0,tricking:false,jumpSquash:0,duckAmount:0,crashSpin:0,invulnerable:0};
  setState('playing');updateCamera(1,true);spawnObstacles();accumulator=0;
  if(!tutorialSeen){tipClock=9;$('tip').textContent=matchMedia('(pointer:coarse)').matches?'Høyre: hopp • hold for salto. Venstre: baklengs. Slipp før landing!':'Mellomrom: hopp. → / ←: salto i luften. Slipp og land på skiene!';$('tip').classList.remove('hidden');$('tip').style.opacity=1;tutorialSeen=true;save('asbjorn-ski-help-v1','1')}else{tipClock=4;$('tip').textContent='Tips: ett helt omløp + ski langs bakken = salto!';$('tip').classList.remove('hidden');$('tip').style.opacity=1}updateHUD();
 }
 function togglePause(){if(state==='playing'){setState('paused');clearInput();$('tip').classList.add('hidden')}else if(state==='paused'){initAudio();setState('playing');lastStamp=0;accumulator=0;clearInput()}}
 function score(){return Math.floor(Math.max(0,(p.x-80)/10)+scoreBonus)}
-function updateHUD(){$('score').textContent=fmt(score());$('meters').textContent=fmt((p.x-80)/10)+' m';$('combo').textContent='×'+combo}
+function updateHUD(){$('score').textContent=fmt(score());$('meters').textContent=fmt((p.x-80)/10)+' m';$('combo').textContent='×'+combo;
+ // Kombomerket tømmes fra høyre mot venstre etter hvert som kombotiden renner ut.
+ const pct=combo>1?Math.round(clamp(comboClock/COMBO_TIME,0,1)*100):100;$('combo').style.background=combo>1?'linear-gradient(90deg,#ffd45e '+pct+'%,#fff1c4 '+pct+'%)':''}
 function finishGame(){const total=score();newRecord=total>highScore;if(newRecord){highScore=total;save('asbjorn-ski-record-v1',highScore)}$('finalScore').textContent=fmt(total);$('finalDistance').textContent=fmt((p.x-80)/10)+' m';$('finalFlips').textContent=totalFlips;$('finalCombo').textContent='×'+bestCombo;$('finalRecord').textContent=fmt(highScore);$('recordLabel').textContent=newRecord?'Ny rekord!':'Rekord';$('crashText').textContent=crashReason;$('startRecord').textContent='Rekord: '+fmt(highScore)+' poeng';$('toast').textContent='';overAt=performance.now();setState('over')}
 $('start').onclick=startGame;$('retry').onclick=()=>{if(restartReady())startGame()};$('restartPause').onclick=startGame;$('resume').onclick=togglePause;$('pause').onclick=togglePause;
 
 /* --------------------- FYSIKK / SALTOER / KOLLISJONER --------------------- */
-function resetAir(){p.airTime=0;p.turnProgress=0;p.turnDirection=0;p.flips=0;p.front=0;p.back=0;p.tricking=false}
-function jump(){p.grounded=false;p.coyote=0;p.vy=slope(p.x)*p.vx-570;p.jumpSquash=.17;resetAir();jumpBuffer=0;for(const t of touches.values())if(t.side==='right')t.lift=true;snowBurst(p.x,p.y+31,10);sfx('jump')}
+// jumped: lufta kom fra et hopp (ikke en kul). assist: hvor mye landingshjelpen har rettet opp.
+function resetAir(){p.airTime=0;p.turnProgress=0;p.turnDirection=0;p.flips=0;p.front=0;p.back=0;p.tricking=false;p.jumped=false;p.assist=0}
+function jump(){p.grounded=false;p.coyote=0;p.vy=slope(p.x)*p.vx-570;p.jumpSquash=.17;resetAir();p.jumped=true;jumpBuffer=0;for(const t of touches.values())if(t.side==='right')t.lift=true;snowBurst(p.x,p.y+31,10);sfx('jump')}
 /* Tilgivende landing: under SAFE er alt fint, mellom SAFE og WOBBLE blir det en
    vaklete landing (mindre fart, halve saltopoeng, kombo øker ikke), og først over
    WOBBLE krasjer Asbjørn. ASSIST er hvor nær bakkevinkelen han må være for at
    landingshjelpen retter ham opp når rotasjonen slippes. */
 const DEG=Math.PI/180,SAFE=45*DEG,WOBBLE=65*DEG,ASSIST=60*DEG;
+/* Kombo: hver salto-landing øker kombo og fyller kombotiden. Den brytes av et
+   vanlig hopp uten salto, eller når COMBO_TIME sekunder går på bakken uten ny salto. */
+const COMBO_TIME=5;
+function keepCombo(){comboClock=COMBO_TIME}
+function breakCombo(){if(combo>1)popup('Kombo brutt',p.x,p.y-85,'#e3eef6');combo=1;comboClock=0}
 function countFlip(dir){p.flips++;if(dir>0)p.front++;else p.back++;sfx('flip');sparkBurst(p.x,p.y,6);popup(p.flips+' × salto',p.x,p.y-73,'#ffffff')}
 function awardLanding(){const error=Math.abs(norm(p.angle-angleAt(p.x)));if(error>WOBBLE){crash('landing');return false}
  // En nesten fullført salto som lander trygt, teller som hel.
  if(p.tricking&&p.turnProgress>=TAU-SAFE){p.turnProgress=0;countFlip(p.turnDirection)}
  const wobbly=error>SAFE;
  if(wobbly){p.vx*=.8;p.boost=0;p.jumpSquash=.3;sfx('land');snowBurst(p.x,p.y+31,18);p.grounded=true;p.y=ground(p.x)-31;p.angle=angleAt(p.x);p.vy=slope(p.x)*p.vx;
-  if(p.flips){const points=Math.round((100*p.flips+(p.flips>=2?(p.flips-1)*100:0))*combo/2);scoreBonus+=points;totalFlips+=p.flips;popup('Vaklete salto! +'+points,p.x,p.y-85,'#ffc58a')}else popup('Oi, nære på!',p.x,p.y-85,'#ffc58a');
+  if(p.flips){const points=Math.round((100*p.flips+(p.flips>=2?(p.flips-1)*100:0))*combo/2);scoreBonus+=points;totalFlips+=p.flips;popup('Vaklete salto! +'+points,p.x,p.y-85,'#ffc58a');keepCombo()}else{popup('Oi, nære på!',p.x,p.y-85,'#ffc58a');if(p.jumped)breakCombo()}
   resetAir();return true}
  p.grounded=true;p.y=ground(p.x)-31;p.angle=angleAt(p.x);p.vy=slope(p.x)*p.vx;p.jumpSquash=.15;sfx('land');snowBurst(p.x,p.y+31,12+6*p.flips);
- const perfect=error<9*Math.PI/180&&p.airTime>.32;
- if(p.flips){combo=Math.min(combo+1,8);bestCombo=Math.max(bestCombo,combo);const comboBonus=p.flips>=2?(p.flips-1)*100:0,mixed=p.front>0&&p.back>0?180:0,points=(100*p.flips+comboBonus+mixed)*combo;scoreBonus+=points;totalFlips+=p.flips;p.boost=Math.min(200,p.boost+45*p.flips);let label=p.flips===1?'Salto!':p.flips===2?'Dobbel salto!':p.flips===3?'Trippel salto!':p.flips+' saltoer!';if(mixed)label='Frem og tilbake!';popup(label+' +'+points,p.x,p.y-85,'#ffdc70');sfx('perfect')}
- if(perfect){const points=25*combo;scoreBonus+=points;popup('Perfekt landing! +'+points,p.x+15,p.y-(p.flips?126:87),'#a9ffe9');sparkBurst(p.x,p.y+25,22);if(!p.flips)sfx('perfect')}
+ // Perfekt krever en salto og at spilleren selv slapp rotasjonen nesten riktig.
+ const perfect=p.flips>0&&error<9*DEG&&p.assist<12*DEG;
+ if(!p.flips&&p.jumped)breakCombo();
+ if(p.flips){keepCombo();combo=Math.min(combo+1,8);bestCombo=Math.max(bestCombo,combo);const comboBonus=p.flips>=2?(p.flips-1)*100:0,mixed=p.front>0&&p.back>0?180:0,points=(100*p.flips+comboBonus+mixed)*combo;scoreBonus+=points;totalFlips+=p.flips;p.boost=Math.min(200,p.boost+45*p.flips);let label=p.flips===1?'Salto!':p.flips===2?'Dobbel salto!':p.flips===3?'Trippel salto!':p.flips+' saltoer!';if(mixed)label='Frem og tilbake!';popup(label+' +'+points,p.x,p.y-85,'#ffdc70');sfx('perfect')}
+ if(perfect){const points=25*combo;scoreBonus+=points;popup('Perfekt landing! +'+points,p.x+15,p.y-126,'#a9ffe9');sparkBurst(p.x,p.y+25,22)}
  resetAir();return true;
 }
 function physics(dt){time+=dt;jumpBuffer=Math.max(0,jumpBuffer-dt);p.jumpSquash=Math.max(0,p.jumpSquash-dt);p.duckAmount=lerp(p.duckAmount,duck&&p.grounded?1:0,1-Math.exp(-dt*17));p.boost=Math.max(0,p.boost-dt*17);
  const base=clamp(315+((p.x-80)/10)*.105,315,620),s=slope(p.x),desired=base+p.boost+(duck&&p.grounded?55:0)+clamp((s-.23)*105,-42,47);p.vx=lerp(p.vx,desired,dt*.7);p.vx=clamp(p.vx,240,820);
+ if(combo>1&&p.grounded){comboClock-=dt;if(comboClock<=0)breakCombo()}
  if(jumpBuffer>0&&(p.grounded||p.coyote>0))jump();const oldX=p.x,oldY=p.y;p.x+=p.vx*dt;
  if(p.grounded){const normal=curvature(p.x)*p.vx*p.vx;if(normal>900&&!duck){p.grounded=false;p.vy=s*p.vx;resetAir();p.coyote=.105}else{p.y=ground(p.x)-31;p.angle=angleAt(p.x);p.vy=slope(p.x)*p.vx;p.coyote=.105;if(time-lastTrack>.042){tracks.push({x:p.x,y:p.y+31,a:p.angle});lastTrack=time}if(Math.random()<dt*(duck?75:34))snowBurst(p.x-17,p.y+29,1)}}
  if(!p.grounded){p.airTime+=dt;p.coyote=Math.max(0,p.coyote-dt);const gravity=jumpHeld&&p.airTime<LIFT&&p.vy<0?350:860;p.vy+=gravity*dt;p.y+=p.vy*dt;
   const turn=currentTurn();if(turn){if(!p.tricking){p.tricking=true;p.turnProgress=0}if(p.turnDirection!==turn){p.turnProgress=0;p.turnDirection=turn}const rotation=turn*8.2*dt;p.angle+=rotation;p.turnProgress+=Math.abs(rotation);while(p.turnProgress>=TAU){p.turnProgress-=TAU;countFlip(turn)}}
   else if(!p.tricking){p.angle+=norm(angleAt(p.x)-p.angle)*Math.min(1,dt*5)}
-  else{const err=norm(angleAt(p.x)-p.angle);if(Math.abs(err)<ASSIST)p.angle+=err*Math.min(1,dt*3.5)}
+  else{const err=norm(angleAt(p.x)-p.angle);if(Math.abs(err)<ASSIST){const fix=err*Math.min(1,dt*3.5);p.angle+=fix;p.assist+=Math.abs(fix)}}
   const gy=ground(p.x)-31;if(p.y>=gy&&p.vy>=slope(p.x)*p.vx-20){p.y=gy;if(!awardLanding())return;if(jumpBuffer>0)jump()}
  }
  if(p.grounded&&Math.abs(p.x-oldX)>0&&p.y-oldY>30){p.grounded=false;p.y=oldY;p.vy=0;resetAir()}
