@@ -13,10 +13,10 @@
 <canvas id="game" aria-label="Asbjørn står på ski. Mellomrom hopper, piltastene styrer salto. Hjelp finnes på startskjermen."></canvas>
 <div id="hud" class="hidden"><div class="caption">POENG</div><div id="score" class="score">0</div><div class="stats"><span id="meters">0 m</span><span id="combo" class="combo">×1</span></div></div>
 <div class="top"><button id="sound" class="icon" aria-label="Slå av lyd" title="Lyd av/på"></button><button id="pause" class="icon hidden" aria-label="Sett spillet på pause" title="Pause (P / Esc)">Ⅱ</button></div>
-<div id="startScreen" class="overlay"><section class="card"><div class="eyebrow">Snø • salto • små overraskelser</div><h1>Asbjørn<br><span>står på ski</span></h1><p class="lead">En gutt. To ski. En elg med vaffel.<br>Hvor langt kommer du?</p><button id="start" class="primary">Ut i bakken!</button><div class="divider"></div><div class="controls"><b>PC:</b> <kbd>Mellomrom / ↑</kbd> hopp · <kbd>→ / D</kbd> forlengs<br><kbd>← / A</kbd> baklengs · <kbd>↓ / S</kbd> dukk · <kbd>P</kbd> pause<br><b>Berøring:</b> høyre side hopper, hold for salto.<br>Hold venstre side i luften for baklengs salto.<br>Hold hopp litt lenger for mer høyde.<br>Slipp rotasjonen og land med skiene mot snøen!<br>Salto etter salto gir kombo – et vanlig hopp bryter den.</div><p id="startRecord" class="record">Rekord: 0 poeng</p></section></div>
+<div id="startScreen" class="overlay"><section class="card"><div class="eyebrow">Snø • salto • små overraskelser</div><h1>Asbjørn<br><span>står på ski</span></h1><p class="lead">En gutt. To ski. En elg med vaffel.<br>Hvor langt kommer du?</p><button id="start" class="primary">Ut i bakken!</button><div class="divider"></div><div class="controls"><b>PC:</b> <kbd>Mellomrom / ↑</kbd> hopp · <kbd>→ / D</kbd> forlengs<br><kbd>← / A</kbd> baklengs · <kbd>↓ / S</kbd> dukk · <kbd>P</kbd> pause<br><b>Berøring:</b> høyre side hopper, hold for salto.<br>Hold venstre side for å dukke, eller for baklengs salto i luften.<br>Hold hopp litt lenger for mer høyde.<br>Slipp rotasjonen og land med skiene mot snøen!<br>Salto etter salto gir kombo – et vanlig hopp bryter den.</div><p id="startRecord" class="record">Rekord: 0 poeng</p></section></div>
 <div id="pauseScreen" class="overlay hidden"><section class="card"><div class="eyebrow">En liten kakaopause</div><h2>Bakken venter!</h2><p class="lead">Slipp rotasjonen før du lander.<br>Skiene skal følge vinkelen på bakken.</p><button id="resume" class="primary">Fortsett</button><button id="restartPause" class="secondary">Start på nytt</button></section></div>
 <div id="overScreen" class="overlay hidden"><section class="card"><div class="eyebrow">En myk landing … nesten</div><h2>Game over</h2><p id="crashText" class="lead"></p><div class="results"><div class="result big"><span>Poeng</span><strong id="finalScore">0</strong></div><div class="result"><span>Distanse</span><strong id="finalDistance">0 m</strong></div><div class="result"><span>Saltoer</span><strong id="finalFlips">0</strong></div><div class="result"><span>Beste kombinasjon</span><strong id="finalCombo">×1</strong></div><div class="result"><span id="recordLabel">Rekord</span><strong id="finalRecord">0</strong></div></div><button id="retry" class="primary">Prøv igjen</button><div class="controls">Mellomrom eller R = rett ut i bakken igjen</div></section></div>
-<div id="tip" class="hidden"></div><div id="toast" aria-live="polite"></div><div id="touchLegend" class="hidden"><span>↶ BAKLENGS</span><span>HOPP / FORLENGS ↷</span></div>
+<div id="tip" class="hidden"></div><div id="toast" aria-live="polite"></div><div id="touchLegend" class="hidden"><span>↶ BAKLENGS / DUKK</span><span>HOPP / FORLENGS ↷</span></div>
 <script>
 'use strict';
 /* ================================================================
@@ -36,7 +36,7 @@ let W=innerWidth,H=innerHeight,DPR=1,scale=1,camX=0,camY=0;
 let state='menu',time=0,visualTime=0,accumulator=0,lastStamp=0,previewX=0;
 let p,obstacles=[],particles=[],tracks=[],debris=[],popups=[],projectiles=[],chunks=new Map();
 let nextObstacle=950,nextId=1,scoreBonus=0,combo=1,comboClock=0,bestCombo=1,totalFlips=0,crashClock=0,crashReason='',newRecord=false;
-let toastClock=0,tipClock=0,seen=new Set(),lastTrack=0,seed=1,highScore=0,tutorialSeen=false,muted=false;
+let milestone=0,toastClock=0,tipClock=0,seen=new Set(),lastTrack=0,seed=1,highScore=0,tutorialSeen=false,muted=false;
 try{highScore=Number(localStorage.getItem('asbjorn-ski-record-v1'))||0;tutorialSeen=localStorage.getItem('asbjorn-ski-help-v1')==='1';muted=localStorage.getItem('asbjorn-ski-muted-v1')==='1'}catch(e){}
 function save(key,value){try{localStorage.setItem(key,String(value))}catch(e){}}
 function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);canvas.style.width=W+'px';canvas.style.height=H+'px';updateCamera(1,true)}
@@ -90,7 +90,7 @@ function trimWorld(){const lo=Math.floor((camX-600)/CHUNK),hi=Math.floor((camX+W
 const keys=new Set(),touches=new Map(),LIFT=.32;
 let jumpBuffer=0,jumpHeld=false,duck=false,overAt=0;
 function clearInput(){keys.clear();touches.clear();jumpBuffer=0;jumpHeld=false;duck=false}
-function readInput(){let touchRight=false;for(const t of touches.values())if(t.side==='right')touchRight=true;duck=keys.has('ArrowDown')||keys.has('KeyS');jumpHeld=keys.has('Space')||keys.has('ArrowUp')||touchRight}
+function readInput(){let touchRight=false,touchLeft=false;for(const t of touches.values())if(t.side==='right')touchRight=true;else touchLeft=true;duck=keys.has('ArrowDown')||keys.has('KeyS')||touchLeft;jumpHeld=keys.has('Space')||keys.has('ArrowUp')||touchRight}
 function currentTurn(){let left=keys.has('ArrowLeft')||keys.has('KeyA'),right=keys.has('ArrowRight')||keys.has('KeyD');for(const t of touches.values()){if(t.side==='left')left=true;else if(!t.lift||p.airTime>=LIFT)right=true}return (right?1:0)-(left?1:0)}
 function restartReady(){return state!=='over'||performance.now()-overAt>700}
 function queueJump(){jumpBuffer=.17}
@@ -109,24 +109,38 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
    Bevegelige figurer holder seg innenfor sitt eget gruppeområde. */
 const common=['rock','stump','ice','log','gap','sign'];
 const weird=['moose','penguin','snowman','cheese','beaver','dentist','duck','tractor','bun','dog','ufo','sheep','piano','picnic','treeball'];
-const specs={rock:[45,32],stump:[40,37],ice:[48,33],log:[69,28],gap:[82,8],sign:[43,60],moose:[87,84],penguin:[49,54],snowman:[47,63],cheese:[64,62],beaver:[64,43],dentist:[59,62],duck:[70,58],tractor:[83,65],bun:[65,63],dog:[72,47],ufo:[83,57],sheep:[65,53],piano:[78,65],picnic:[85,42],treeball:[48,61]};
-const intros={moose:'En elg med vaffel. Helt vanlig tirsdag.',penguin:'Sparkesykkel? Her oppe?!',snowman:'Snømannen vil ha snøballkrig!',cheese:'Her kommer osten i full fart!',beaver:'Beveren har glemt å søke byggetillatelse.',dentist:'Tannlegetime i bakken? Nei takk!',duck:'Badeanda har tatt feil av badekaret.',tractor:'Traktoren har fått vinterføtter!',bun:'En kanelbolle med dårlig brems!',dog:'Denne hunden har skikkelig stil.',ufo:'De leter etter intelligent skiføre.',sheep:'Ull utenpå ull. Veldig varmt.',piano:'Pass opp for et flygel uten vinger!',picnic:'Ekornas piknik er visst midt i løypa.',treeball:'Trærne spiller skittent … med ren snø!'};
-const bubbles={moose:'Nam!',penguin:'Pling!',snowman:'Ta imot!',cheese:'Ost og fart!',beaver:'Jobber her!',dentist:'Gap opp!',duck:'Kvakk!',tractor:'Tøff tøff!',bun:'Snurr!',dog:'Voff, så kult!',ufo:'Jordboer?',sheep:'Bææ!',piano:'Pling plong!',picnic:'Nøtt igjen!',treeball:'Snøball!'};
+const specs={branch:[80,120],laundry:[100,152],geese:[90,135],rock:[45,32],stump:[40,37],ice:[48,33],log:[69,28],gap:[82,8],sign:[43,60],moose:[87,84],penguin:[49,54],snowman:[47,63],cheese:[64,62],beaver:[64,43],dentist:[59,62],duck:[70,58],tractor:[83,65],bun:[65,63],dog:[72,47],ufo:[83,57],sheep:[65,53],piano:[78,65],picnic:[85,42],treeball:[48,61]};
+const intros={laundry:'Noen har hengt opp klesvasken midt i bakken!',geese:'Gjess i lavt flyvær!',moose:'En elg med vaffel. Helt vanlig tirsdag.',penguin:'Sparkesykkel? Her oppe?!',snowman:'Snømannen vil ha snøballkrig!',cheese:'Her kommer osten i full fart!',beaver:'Beveren har glemt å søke byggetillatelse.',dentist:'Tannlegetime i bakken? Nei takk!',duck:'Badeanda har tatt feil av badekaret.',tractor:'Traktoren har fått vinterføtter!',bun:'En kanelbolle med dårlig brems!',dog:'Denne hunden har skikkelig stil.',ufo:'De leter etter intelligent skiføre.',sheep:'Ull utenpå ull. Veldig varmt.',piano:'Pass opp for et flygel uten vinger!',picnic:'Ekornas piknik er visst midt i løypa.',treeball:'Trærne spiller skittent … med ren snø!'};
+const bubbles={laundry:'Ikke se!',geese:'Gakk gakk!',moose:'Nam!',penguin:'Pling!',snowman:'Ta imot!',cheese:'Ost og fart!',beaver:'Jobber her!',dentist:'Gap opp!',duck:'Kvakk!',tractor:'Tøff tøff!',bun:'Snurr!',dog:'Voff, så kult!',ufo:'Jordboer?',sheep:'Bææ!',piano:'Pling plong!',picnic:'Nøtt igjen!',treeball:'Snøball!'};
+/* Dukk-hindringer henger over løypa: Asbjørn treffer dem hvis hodet er over
+   low og føttene under high (piksler over bakken). Greina går helt opp i treet,
+   så den må dukkes under; klessnora og gjessene kan også hoppes over. */
+const overhead={branch:{low:100,high:900},laundry:{low:100,high:152},geese:{low:100,high:135}};
 function makeObstacle(type,x,group){const [w,h]=specs[type];return {id:nextId++,type,x,baseX:x,w,h,group,phase:rand(0,TAU),notified:false,shot:false,motion:0,hop:0}}
-function spawnObstacles(){const horizon=p.x+Math.max(1600,W/scale+700);while(nextObstacle<horizon){const meters=nextObstacle/10,diff=clamp(meters/1500,0,1);if(meters>550&&mod(meters,1200)>990){nextObstacle+=650;continue}let x=nextObstacle;
+function spawnObstacles(){const horizon=p.x+Math.max(1600,W/scale+700);while(nextObstacle<horizon){const meters=nextObstacle/10,diff=clamp(meters/1500,0,1),diff2=clamp((meters-1500)/2500,0,1);if(meters>550&&mod(meters,1200)>990){nextObstacle+=650;continue}let x=nextObstacle;
  // Unngå skarpe ramper og krev et oversiktlig innkjøringsområde.
  for(let n=0;n<12;n++){if(Math.abs(curvature(x))<.0018&&Math.abs(curvature(x-100))<.003&&Math.abs(slope(x))<.54)break;x+=45}
  const odd=meters>110&&Math.random()<.22+diff*.48;let type=odd?weird[Math.floor(Math.random()*weird.length)]:common[Math.floor(Math.random()*common.length)];
- if(meters<120)type=['rock','stump','ice'][Math.floor(Math.random()*3)];const group=nextId,o=makeObstacle(type,x,group);if(meters>550&&odd&&['cheese','bun','penguin','duck'].includes(type))o.motion=1;if(meters>950&&['sheep','penguin'].includes(type))o.hop=1;obstacles.push(o);
- let width=o.w;if(meters>380&&!odd&&type!=='gap'&&type!=='sign'&&Math.random()<.25){const partner=makeObstacle(Math.random()<.5?'ice':'stump',x+90,group);obstacles.push(partner);width+=90}
- const futureSpeed=clamp(315+meters*.105,315,620)+70;nextObstacle=x+width+Math.max(650,futureSpeed*(2.18-.35*diff))+rand(0,240);
+ if(meters<120)type=['rock','stump','ice'][Math.floor(Math.random()*3)];
+ // Dukk-hindringer fra 260 m; ikke i de bratteste partiene, der hodehøyden varierer mye.
+ const ducking=meters>260&&Math.abs(slope(x))<.42&&Math.random()<.16+.06*diff;if(ducking)type=odd?(Math.random()<.5?'laundry':'geese'):'branch';
+ const group=nextId,o=makeObstacle(type,x,group);if(meters>550&&odd&&['cheese','bun','penguin','duck','geese'].includes(type))o.motion=1;if(meters>950&&['sheep','penguin'].includes(type)||meters>1500&&['dog','duck'].includes(type)&&Math.random()<diff2+.3)o.hop=1;obstacles.push(o);
+ let width=o.w;
+ // Etter 1500 m: oftere par, og etter en grein kan det komme noe å hoppe over.
+ if(ducking&&meters>1500&&Math.random()<.15+.35*diff2){const partner=makeObstacle(['rock','stump','ice'][Math.floor(Math.random()*3)],x+300,group);obstacles.push(partner);width+=300}
+ else{const pairChance=meters<380||ducking||type==='gap'||type==='sign'?0:odd?(meters>1500?.1+.35*diff2:0):.25+.3*diff2;
+  if(Math.random()<pairChance){const pool=meters>1500?['ice','stump','rock','log']:['ice','stump'],kind=pool[Math.floor(Math.random()*pool.length)],gapX=o.w/2+45+specs[kind][0]/2;obstacles.push(makeObstacle(kind,x+gapX,group));width+=gapX}}
+ const futureSpeed=clamp(315+meters*.105,315,620)+70;nextObstacle=x+width+Math.max(650,futureSpeed*(2.18-.35*diff-.18*diff2))+rand(0,240-140*diff2);
  }}
 function obstacleY(o){return ground(o.x)-(o.hop?Math.max(0,Math.sin(time*2.8+o.phase))*20:0)}
-function tickObstacles(dt){for(const o of obstacles){if(o.motion)o.x=o.baseX+Math.sin(time*1.5+o.phase)*22;const dx=o.x-p.x;if(!o.notified&&dx>0&&dx<Math.min(570,W/scale*.65)){o.notified=true;if(weird.includes(o.type)){sfx('weird');if(!seen.has(o.type)){seen.add(o.type);toast(intros[o.type],3)}}}
+function tickObstacles(dt){for(const o of obstacles){if(o.motion)o.x=o.baseX+Math.sin(time*1.5+o.phase)*22;const dx=o.x-p.x;if(!o.notified&&dx>0&&dx<Math.min(570,W/scale*.65)){o.notified=true;if(overhead[o.type]&&!seen.has('duck')){seen.add('duck');toast(matchMedia('(pointer:coarse)').matches?'Dukk! Hold venstre side mens du er på bakken.':'Dukk! Hold ↓ eller S.',3)}else if(intros[o.type]){sfx('weird');if(!seen.has(o.type)){seen.add(o.type);toast(intros[o.type],3)}}}
  // Snøballer holder seg i hindringens område og følger ikke etter Asbjørn.
  if((o.type==='snowman'||o.type==='treeball')&&!o.shot&&dx<460&&dx>80){o.shot=true;projectiles.push({x:o.x+12,y:ground(o.x)-125,vx:-36,vy:-50,life:1.2,owner:o.id,r:9})}
  if(state!=='playing'||Math.abs(dx)>o.w/2+28)continue;const floor=obstacleY(o),feet=p.y+31;
- if(o.type==='gap'){if(Math.abs(dx)<o.w*.35&&feet>ground(p.x)-17)crash('gap')}
+ const ov=overhead[o.type];
+ // Hodet (toppen av lua) går ned 32 px når Asbjørn dukker helt.
+ if(ov){const head=p.y-76+p.duckAmount*32;if(Math.abs(dx)<o.w*.3+11&&head<floor-ov.low&&feet>floor-ov.high)crash(o.type)}
+ else if(o.type==='gap'){if(Math.abs(dx)<o.w*.35&&feet>ground(p.x)-17)crash('gap')}
  else if(Math.abs(dx)<o.w*.37+11&&feet>floor-o.h+9&&p.y-26<floor-3)crash(o.type);
  }
  for(const q of projectiles){q.life-=dt;q.x+=q.vx*dt;q.vy+=430*dt;q.y+=q.vy*dt;if(q.y>ground(q.x)-5){q.life=0;snowBurst(q.x,q.y,5)}if(state==='playing'&&Math.abs(q.x-p.x)<17&&Math.abs(q.y-(p.y-8))<29){q.life=0;crash('snowball')}}}
@@ -134,10 +148,10 @@ function tickObstacles(dt){for(const o of obstacles){if(o.motion)o.x=o.baseX+Mat
 /* --------------------- SPILLTILSTANDER / UI / LAGRING --------------------- */
 function setState(s){state=s;$('startScreen').classList.toggle('hidden',s!=='menu');$('pauseScreen').classList.toggle('hidden',s!=='paused');$('overScreen').classList.toggle('hidden',s!=='over');$('hud').classList.toggle('hidden',s==='menu');$('pause').classList.toggle('hidden',!['playing','paused'].includes(s));$('pause').textContent=s==='paused'?'▶':'Ⅱ';$('pause').setAttribute('aria-label',s==='paused'?'Fortsett spillet':'Sett spillet på pause');$('touchLegend').classList.toggle('hidden',s!=='playing'||!matchMedia('(pointer:coarse)').matches);updateAudio()}
 function toast(text,duration=2){$('toast').textContent=text;toastClock=duration}
-function startGame(){initAudio();seed=Math.floor(rand(1,100000));chunks.clear();obstacles=[];particles=[];tracks=[];debris=[];popups=[];projectiles=[];nextId=1;nextObstacle=950;time=0;scoreBonus=0;combo=1;comboClock=0;bestCombo=1;totalFlips=0;lastTrack=0;crashClock=0;toastClock=0;newRecord=false;$('toast').textContent='';clearInput();
+function startGame(){initAudio();seed=Math.floor(rand(1,100000));chunks.clear();obstacles=[];particles=[];tracks=[];debris=[];popups=[];projectiles=[];nextId=1;nextObstacle=950;milestone=0;time=0;scoreBonus=0;combo=1;comboClock=0;bestCombo=1;totalFlips=0;lastTrack=0;crashClock=0;toastClock=0;newRecord=false;$('toast').textContent='';clearInput();
  p={x:80,y:ground(80)-31,vx:315,vy:0,angle:angleAt(80),grounded:true,coyote:.105,boost:0,airTime:0,turnProgress:0,turnDirection:0,flips:0,front:0,back:0,tricking:false,jumpSquash:0,duckAmount:0,crashSpin:0,invulnerable:0};
  setState('playing');updateCamera(1,true);spawnObstacles();accumulator=0;
- if(!tutorialSeen){tipClock=9;$('tip').textContent=matchMedia('(pointer:coarse)').matches?'Høyre: hopp • hold for salto. Venstre: baklengs. Slipp før landing!':'Mellomrom: hopp. → / ←: salto i luften. Slipp og land på skiene!';$('tip').classList.remove('hidden');$('tip').style.opacity=1;tutorialSeen=true;save('asbjorn-ski-help-v1','1')}else{tipClock=4;$('tip').textContent='Tips: ett helt omløp + ski langs bakken = salto!';$('tip').classList.remove('hidden');$('tip').style.opacity=1}updateHUD();
+ if(!tutorialSeen){tipClock=9;$('tip').textContent=matchMedia('(pointer:coarse)').matches?'Høyre: hopp • hold for salto. Venstre: dukk / baklengs. Slipp før landing!':'Mellomrom: hopp. → / ←: salto i luften. Slipp og land på skiene!';$('tip').classList.remove('hidden');$('tip').style.opacity=1;tutorialSeen=true;save('asbjorn-ski-help-v1','1')}else{tipClock=4;$('tip').textContent='Tips: ett helt omløp + ski langs bakken = salto!';$('tip').classList.remove('hidden');$('tip').style.opacity=1}updateHUD();
 }
 function togglePause(){if(state==='playing'){setState('paused');clearInput();$('tip').classList.add('hidden')}else if(state==='paused'){initAudio();setState('playing');lastStamp=0;accumulator=0;clearInput()}}
 function score(){return Math.floor(Math.max(0,(p.x-80)/10)+scoreBonus)}
@@ -177,6 +191,7 @@ function awardLanding(){const error=Math.abs(norm(p.angle-angleAt(p.x)));if(erro
  if(perfect){const points=25*combo;scoreBonus+=points;popup('Perfekt landing! +'+points,p.x+15,p.y-126,'#a9ffe9');sparkBurst(p.x,p.y+25,22)}
  resetAir();return true;
 }
+const milestoneTexts=['1 000 meter! Nå blir bakken villere …','2 000 meter! Hold godt på lua!','3 000 meter! Asbjørn er nå offisielt en skirakett.','4 000 meter! Har noen sett bremsene?'];
 function physics(dt){time+=dt;jumpBuffer=Math.max(0,jumpBuffer-dt);p.jumpSquash=Math.max(0,p.jumpSquash-dt);p.duckAmount=lerp(p.duckAmount,duck&&p.grounded?1:0,1-Math.exp(-dt*17));p.boost=Math.max(0,p.boost-dt*17);
  const base=clamp(315+((p.x-80)/10)*.105,315,620),s=slope(p.x),desired=base+p.boost+(duck&&p.grounded?55:0)+clamp((s-.23)*105,-42,47);p.vx=lerp(p.vx,desired,dt*.7);p.vx=clamp(p.vx,240,820);
  if(combo>1&&p.grounded){comboClock-=dt;if(comboClock<=0)breakCombo()}
@@ -189,6 +204,7 @@ function physics(dt){time+=dt;jumpBuffer=Math.max(0,jumpBuffer-dt);p.jumpSquash=
   const gy=ground(p.x)-31;if(p.y>=gy&&p.vy>=slope(p.x)*p.vx-20){p.y=gy;if(!awardLanding())return;if(jumpBuffer>0)jump()}
  }
  if(p.grounded&&Math.abs(p.x-oldX)>0&&p.y-oldY>30){p.grounded=false;p.y=oldY;p.vy=0;resetAir()}
+ const km=Math.floor((p.x-80)/10000);if(km>milestone){milestone=km;toast(milestoneTexts[km-1]||fmt(km*1000)+' meter! Er du egentlig et snøtroll?',3);sfx('perfect')}
  tickObstacles(dt);if(state!=='playing')return;spawnObstacles();trimWorld();updateEffects(dt);updateCamera(dt);updateHUD();
  if(tipClock>0){tipClock-=dt;if(tipClock<1)$('tip').style.opacity=Math.max(0,tipClock);if(tipClock<=0)$('tip').classList.add('hidden')}
  if(toastClock>0){toastClock-=dt;if(toastClock<=0)$('toast').textContent=''}
@@ -196,6 +212,9 @@ function physics(dt){time+=dt;jumpBuffer=Math.max(0,jumpBuffer-dt);p.jumpSquash=
 /* Krasjtekster for Game over-skjermen. Flere varianter per hindring, og samme
    tekst kommer ikke to ganger på rad. Målgruppe: en åtteåring som skal le. */
 const crashTexts={
+ branch:['Grein i panna! Treet sier unnskyld, det har bare veldig lange armer.','Asbjørn glemte å dukke. Greina glemte det ikke.','Plopp! All snøen fra greina rett ned i nakken. Brrr!'],
+ laundry:['Asbjørn fikk en truse på hodet. Ikke hans egen.','Klessnora vant. Nå har Asbjørn en sokk i munnen.','Asbjørn har verdens rareste lue nå: en truse med prikker.'],
+ geese:['Gakk gakk! Gåsa vant.','Asbjørn fikk fjær i nesa. ATSJO!','Gjessene fløy i V-formasjon. Asbjørn landet i S-formasjon.'],
  rock:['Steinen flyttet seg ikke. Steiner er veldig sta.','Asbjørn ga steinen en klem. Steinen klemte ikke tilbake.','Stein 1 – Asbjørn 0.'],
  stump:['Stubben sto der i hundre år bare for å ta Asbjørn.','Au! Asbjørn fikk en splint i rumpa.','Stubben sier «stopp». Asbjørn sa «STUBBE-STOPP»!'],
  ice:['Isklump i fjeset! Nå har Asbjørn is-snørr.','Asbjørn slikket på isblokka. Nå sitter tunga fast.','Asbjørn smakte på isen. Ingen sjokoladesmak.'],
@@ -275,15 +294,21 @@ function drawTerrain(){const left=camX-70,right=camX+W/scale+70,bottom=camY+H/sc
 }
 
 /* ------------------------ ASBJØRN, HELE FIGUREN ------------------------ */
-function drawBoy(x,y,a,opts={}){const air=opts.air,crashed=opts.crashed,du=opts.duck||0,squash=opts.squash||0,v=visualTime;ctx.save();ctx.translate(x,y);ctx.rotate(a);const bend=du*9+squash*20;
- // Skjerf og bakre arm og bein.
- polygon([[-7,-20],[-25,-22+Math.sin(v*19)*3],[-35,-12+Math.sin(v*17)*4],[-17,-15]],'#ffd668');line([[-7,7],[-18,16+bend*.3],[-10,26]],'#253b5a',8);
- if(!crashed){line([[-8,-9],[-22,air?-35:0],[-31,air?-48:6]],'#b9324d',7);circle(-31,air?-48:6,4,'#283f5d');line([[-30,air?-46:6],[-44,air?-6:31]],'#577788',2);line([[-48,air?-6:31],[-40,air?-6:31]],'#3b5970',2)}
+function drawBoy(x,y,a,opts={}){const air=opts.air,crashed=opts.crashed,du=opts.duck||0,squash=opts.squash||0,v=visualTime;ctx.save();ctx.translate(x,y);ctx.rotate(a);const bend=squash*20,low=du*18;
+ // Når Asbjørn dukker (low) senkes overkroppen og lener seg fram, knærne bøyes,
+ // og skistavene peker fortsatt ned i snøen.
+ ctx.save();ctx.translate(low*.3,low);
+ polygon([[-7,-20],[-25,-22+Math.sin(v*19)*3],[-35,-12+Math.sin(v*17)*4],[-17,-15]],'#ffd668');
+ if(!crashed){line([[-8,-9],[-22,air?-35:0],[-31,air?-48:6]],'#b9324d',7);circle(-31,air?-48:6,4,'#283f5d');line([[-30,air?-46:6],[-44,air?-6:31-low]],'#577788',2);line([[-48,air?-6:31-low],[-40,air?-6:31-low]],'#3b5970',2)}
+ ctx.restore();
+ line([[-7+low*.3,7+low],[-18-low*.5,16+bend*.3+low*.1],[-10,26]],'#253b5a',8);
  // To tydelig adskilte ski med bøyde tupper.
  if(!crashed){line([[-39,28],[31,28],[39,23]],'#358399',4);line([[-34,34],[39,34],[47,29]],'#204768',4);line([[-28,32],[27,32]],'#69d4df',1.5)}
- // Jakke, glidelås, bukser og sko.
- line([[5,5],[-3,17+bend*.25],[10,27]],'#24344f',10);rect(-17,-23+bend,33,34-bend*.3,10,'#ed505b');rect(-14,-19+bend,10,23-bend*.2,5,'#ff7480');line([[5,-17+bend],[5,5]],'#ffca88',2);circle(7,-12+bend,1.5,'#fff1bb');rect(4,23,16,7,3,'#25314c');rect(-16,22,14,6,3,'#344766');
- if(!crashed){const handX=air?24:24,handY=air?-45:-1+bend;line([[10,-16+bend],[23,air?-27:-8+bend],[handX,handY]],'#f15962',8);circle(handX,handY,5,'#1f435d');line([[handX,handY],[air?42:5,air?-6:33]],'#617985',2);line([[air?38:1,air?-5:33],[air?47:10,air?-5:33]],'#436073',2)}else{line([[13,-16],[30,-30]],'#ed505b',8);circle(31,-31,5,'#26445f')}
+ // Bukser og sko, så jakke, glidelås og fremre arm på den senkede overkroppen.
+ line([[5+low*.3,5+low],[-3+low*.9,17+bend*.25],[10,27]],'#24344f',10);rect(4,23,16,7,3,'#25314c');rect(-16,22,14,6,3,'#344766');
+ ctx.save();ctx.translate(low*.3,low);
+ rect(-17,-23+bend,33,34-bend*.3-low*.45,10,'#ed505b');rect(-14,-19+bend,10,23-bend*.2-low*.4,5,'#ff7480');line([[5,-17+bend],[5,5-low*.45]],'#ffca88',2);circle(7,-12+bend,1.5,'#fff1bb');
+ if(!crashed){const handX=24,handY=air?-45:-1+bend;line([[10,-16+bend],[23,air?-27:-8+bend],[handX,handY]],'#f15962',8);circle(handX,handY,5,'#1f435d');line([[handX,handY],[air?42:5,air?-6:33-low]],'#617985',2);line([[air?38:1,air?-5:33-low],[air?47:10,air?-5:33-low]],'#436073',2)}else{line([[13,-16],[30,-30]],'#ed505b',8);circle(31,-31,5,'#26445f')}
  ctx.translate(3+bend*.28,bend*.72);
  // Hals, ører, stort ansikt og blonde hårtuster.
  rect(-4,-30,12,10,4,'#f4b988');circle(-12,-39,5,'#ffd0a0');ellipse(2,-43,20,20,'#ffd2a6');ellipse(7,-40,15,17,'#ffdbb3');circle(20,-39,4,'#ffd0a0');
@@ -292,7 +317,7 @@ function drawBoy(x,y,a,opts={}){const air=opts.air,crashed=opts.crashed,du=opts.
  // Store blå øyne, pupiller og hvite reflekser.
  const worried=opts.worried;const ey=air||worried?7:6;ellipse(-3,-42,5,ey,'#fff');ellipse(12,-42,5,ey,'#fff');ellipse(-1,-41,3.5,4.3,'#319ee4');ellipse(14,-41,3.5,4.3,'#319ee4');circle(-.3,-41,1.7,'#12365f');circle(14.7,-41,1.7,'#12365f');circle(-1.4,-43,1.25,'#fff');circle(13.4,-43,1.25,'#fff');line([[-8,-51],[-1,-52-(worried?2:0)]],'#bc8d35',1.5);line([[9,-52],[16,-51]],'#bc8d35',1.5);ellipse(5,-35,3,2,'#f0ac84');ellipse(-9,-33,4,2,'#f5a09488');ellipse(16,-32,3,2,'#f5a09488');
  if(air||worried||crashed){ellipse(6,-28,4,worried?5:4,'#733f45');ellipse(6,-26,2,1,'#ed8d8c')}else{ctx.strokeStyle='#8a4949';ctx.lineWidth=2;ctx.beginPath();ctx.arc(5,-32,6,.1,Math.PI-.1);ctx.stroke()}
- ctx.restore();
+ ctx.restore();ctx.restore();
 }
 function drawPlayer(){const g=ground(p.x),height=Math.max(0,g-(p.y+31));ctx.save();ctx.translate(p.x,g+3);ctx.rotate(angleAt(p.x));ellipse(0,0,Math.max(10,32-height*.05),4,'rgba(47,86,112,'+clamp(.23-height/1700,.04,.23)+')');ctx.restore();const worried=state==='crashing'||obstacles.some(o=>o.x>p.x&&o.x-p.x<105&&p.y+31>obstacleY(o)-o.h);drawBoy(p.x,p.y,p.angle,{air:!p.grounded,crashed:state==='crashing'||state==='over',duck:p.duckAmount,squash:p.jumpSquash,worried});
  if(!p.grounded&&p.tricking&&state==='playing'){const err=Math.abs(norm(p.angle-angleAt(p.x)));const color=err<SAFE?'#3abe9a':err<WOBBLE?'#ed9d52':'#e5525b';ctx.save();ctx.translate(p.x,p.y);ctx.rotate(angleAt(p.x));ctx.globalAlpha=.7;line([[-23,48],[23,48]],color,3);ctx.restore()}
@@ -300,8 +325,30 @@ function drawPlayer(){const g=ground(p.x),height=Math.max(0,g-(p.y+31));ctx.save
 }
 
 /* -------------------- TEGNING AV HINDRINGER, UTEN BILDER -------------------- */
-function drawObstacle(o){const x=o.x,y=obstacleY(o),t=o.type,w=o.w,h=o.h,v=visualTime+o.phase;ctx.save();ctx.translate(x,y);ctx.rotate(angleAt(x)*.65);ellipse(0,2,w*.6,5,'#7b9daf35');
- if(t==='rock'){polygon([[-w/2,0],[-w*.45,-h*.6],[-w*.15,-h],[w*.24,-h*.93],[w*.5,-h*.38],[w*.45,0]],'#8798aa');polygon([[-w*.4,-h*.55],[-w*.15,-h],[w*.24,-h*.93],[w*.36,-h*.6],[4,-h*.72],[-5,-h*.54]],'#f0f8ff');line([[-3,-h*.57],[4,-7],[17,-5]],'#647c93',2)}
+function drawObstacle(o){const x=o.x,y=obstacleY(o),t=o.type,w=o.w,h=o.h,v=visualTime+o.phase;ctx.save();ctx.translate(x,y);if(!overhead[t])ctx.rotate(angleAt(x)*.65);ellipse(0,2,w*.6,5,'#7b9daf35');
+ if(t==='branch'){
+  // Stort grantre ved siden av løypa med én lang, snøtung grein rett over den.
+  line([[52,0],[52,-330]],'#6e5a55',12);for(let i=0;i<4;i++){const b=-160-i*52,bw=74-i*13;polygon([[52-bw,b],[52,b-92],[52+bw,b]],'#4d7f86');polygon([[52-bw*.7,b-16],[52,b-92],[52+bw*.55,b-22],[56,b-30],[44,b-24]],'#e8f5fa')}
+  line([[52,-114],[20,-112],[-20,-110],[-54,-113]],'#6e5a55',7);for(let k=0;k<5;k++){const cx=-46+k*21,sway=Math.sin(v*2+k)*1.5;ellipse(cx+sway,-108,15,8,'#4d7f86');ellipse(cx+sway,-117,12,4,'#eef8fc')}
+  for(let k=0;k<3;k++){const fall=mod(v*28+k*31,90);ctx.globalAlpha=1-fall/90;circle(-30+k*25+Math.sin(v+k)*4,-104+fall,1.8,'#fff');ctx.globalAlpha=1}
+ }
+ else if(t==='laundry'){
+  // Klessnor mellom to stolper bak løypa, med truse, sokk og t-skjorte.
+  line([[-56,0],[-56,-165]],'#8c7466',4);line([[56,0],[56,-165]],'#8c7466',4);const ropeY=xx=>{const tt=(xx+56)/112;return -154+18*4*tt*(1-tt)};ctx.strokeStyle='#d9cfc0';ctx.lineWidth=2;ctx.beginPath();for(let xx=-56;xx<=56;xx+=8)xx===-56?ctx.moveTo(xx,ropeY(xx)):ctx.lineTo(xx,ropeY(xx));ctx.stroke();
+  const sw=Math.sin(v*2.2)*2,a=ropeY(-30),b=ropeY(0),c=ropeY(30);
+  polygon([[-43,a],[-17,a],[-18+sw,-113],[-26+sw,-101],[-34+sw,-101],[-42+sw,-113]],'#f26d7d');rect(-43,a,26,5,2,'#ffb3bd');for(const [dx2,dy2] of [[-36,-122],[-25,-118],[-31,-110],[-22,-130]])circle(dx2+sw,dy2,2,'#fff');
+  rect(-6+sw*.5,b,11,26,3,'#6cc3d5');rect(-6+sw*.5,b+8,11,4,0,'#fff3c4');rect(-6+sw*.5,b+17,11,4,0,'#fff3c4');ellipse(3+sw*.5,b+29,9,6,'#6cc3d5');
+  polygon([[19,c],[41,c],[47,c+9],[42,c+13],[40,-104],[20,-104],[18,c+13],[13,c+9]],'#ffd45e');circle(30,c+14,3,'#f08c4b');
+  for(const px of [-38,-22,0,24,36])rect(px-1.5,ropeY(px)-4,3,7,1,'#a97c5a')
+ }
+ else if(t==='geese'){
+  // Tre gjess i V-formasjon som flyr mot Asbjørn i hodehøyde.
+  for(const [i,gx,gy] of [[0,-28,-107],[1,2,-114],[2,30,-120]]){const cy=gy+Math.sin(v*2+i)*2.5,flap=Math.sin(v*9+i*1.3);
+   polygon([[gx-4,cy-2],[gx+8,cy-2],[gx+10,cy-4-flap*11]],'#d9d3c6');ellipse(gx,cy,13,6,'#f4f0e6');polygon([[gx+11,cy-2],[gx+19,cy-5],[gx+18,cy+2]],'#e2dccf');
+   line([[gx-9,cy-2],[gx-18,cy-7]],'#f4f0e6',4);circle(gx-20,cy-8,4.3,'#f4f0e6');polygon([[gx-23,cy-9],[gx-30,cy-7],[gx-23,cy-5]],'#f39b3c');circle(gx-21,cy-9.5,1.1,'#263e4e');
+   polygon([[gx-4,cy+1],[gx+8,cy+1],[gx+11,cy+4+flap*9]],'#ece6da')}
+ }
+ else if(t==='rock'){polygon([[-w/2,0],[-w*.45,-h*.6],[-w*.15,-h],[w*.24,-h*.93],[w*.5,-h*.38],[w*.45,0]],'#8798aa');polygon([[-w*.4,-h*.55],[-w*.15,-h],[w*.24,-h*.93],[w*.36,-h*.6],[4,-h*.72],[-5,-h*.54]],'#f0f8ff');line([[-3,-h*.57],[4,-7],[17,-5]],'#647c93',2)}
  else if(t==='stump'){rect(-19,-32,38,31,4,'#9a6551');ellipse(0,-32,20,7,'#e4bc84');ellipse(0,-32,12,4,'#ae7c55');ellipse(0,-32,7,2.3,'#deb788');line([[-10,-24],[-11,-6]],'#744d43',3);line([[9,-21],[12,-7]],'#744d43',3);ellipse(-12,-34,10,3,'#f8fdff')}
  else if(t==='ice'){polygon([[-25,0],[-19,-27],[3,-36],[23,-24],[25,0]],'#8ad5eb');polygon([[-19,-27],[3,-36],[23,-24],[5,-20]],'#e9fbff');line([[4,-20],[4,-3]],'#b8effb',2);line([[-11,-22],[-18,-9]],'#fff',3)}
  else if(t==='log'){rect(-34,-23,68,24,9,'#855e4c');ellipse(29,-11,8,12,'#d5ac7a');ellipse(29,-11,4,8,'#a57656');line([[-23,-8],[15,-8]],'#644a44',3);line([[-20,-18],[9,-18]],'#e2f2fa',5);line([[-8,-21],[-17,-33]],'#79543e',7)}
