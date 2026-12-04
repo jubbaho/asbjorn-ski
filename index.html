@@ -32,7 +32,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
 const mod=(a,b)=>((a%b)+b)%b, norm=a=>mod(a+Math.PI,TAU)-Math.PI;
 const rand=(a,b)=>a+Math.random()*(b-a), hash=n=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v)};
 const fmt=n=>Math.floor(n).toLocaleString('nb-NO');
-let W=innerWidth,H=innerHeight,DPR=1,scale=1,camX=0,camY=0;
+let W=innerWidth,H=innerHeight,DPR=1,scale=1,camX=0,camY=0,bgSettle=0,bgShift=0;
 let state='menu',time=0,visualTime=0,accumulator=0,lastStamp=0,previewX=0;
 let p,obstacles=[],particles=[],tracks=[],debris=[],popups=[],projectiles=[],chunks=new Map();
 let nextObstacle=950,nextId=1,scoreBonus=0,combo=1,comboClock=0,bestCombo=1,totalFlips=0,crashClock=0,crashReason='',newRecord=false;
@@ -65,7 +65,7 @@ function sfx(kind){
  if(kind==='weird'){tone(210,380,.10,'triangle',.07);tone(460,250,.17,'sine',.08,.1)}
  if(kind==='crash'){tone(180,40,.3,'triangle',.25);for(let i=0;i<5;i++)tone(250+i*110,70+i*30,.12,'triangle',.07,.07+i*.06)}
 }
-function updateAudio(){if(!audio.context)return;const a=audio.context,active=state==='playing',v=p?p.vx:0;try{audio.wind.gain.gain.setTargetAtTime(active?.055+v/7500:0,a.currentTime,.18);audio.wind.filter.frequency.setTargetAtTime(350+v,a.currentTime,.2);audio.ski.gain.gain.setTargetAtTime(active&&p.grounded?.075+v/9500:0,a.currentTime,.09)}catch(e){}}
+function updateAudio(){if(!audio.context)return;const a=audio.context,active=state==='playing',v=p?p.vx:0;try{audio.wind.gain.gain.setTargetAtTime(active?.055+v/7500+(p&&!p.grounded?clamp(p.vy/9000,0,.12):0):0,a.currentTime,.18);audio.wind.filter.frequency.setTargetAtTime(350+v,a.currentTime,.2);audio.ski.gain.gain.setTargetAtTime(active&&p.grounded?.075+v/9500:0,a.currentTime,.09)}catch(e){}}
 function soundIcon(){ $('sound').innerHTML=muted?'<svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4Z M16 9l6 6m0-6-6 6"/></svg>':'<svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4Z M15 8q5 4 0 8m3-11q8 7 0 14"/></svg>'; $('sound').setAttribute('aria-label',muted?'Slå på lyd':'Slå av lyd');if(muted)$('sound').setAttribute('aria-label','Slå på lyd')}
 $('sound').onclick=()=>{initAudio();muted=!muted;if(audio.master)audio.master.gain.setTargetAtTime(muted?0:.55,audio.context.currentTime,.06);save('asbjorn-ski-muted-v1',muted?'1':'0');soundIcon()};
 
@@ -76,7 +76,16 @@ const CHUNK=1400,SAMPLE=40;
 function rawGround(x){const c=Math.floor(x/CHUNK),local=mod(x,CHUNK),center=280+hash(c+seed)*140,w=150+hash(c+seed+6)*50,u=(local-center)/w;const bump=Math.abs(u)<1?-(22+hash(c+seed+9)*39)*Math.pow(Math.cos(u*Math.PI/2),4):0;return x*.235+29*Math.sin(x/350)+17*Math.sin(x/173+1)+bump}
 function rawSlope(x){return (rawGround(x+.5)-rawGround(x-.5))}
 function getChunk(id){if(!chunks.has(id)){const ys=[],ms=[];for(let i=0;i<=CHUNK/SAMPLE;i++){const x=id*CHUNK+i*SAMPLE;ys.push(rawGround(x));ms.push(rawSlope(x))}chunks.set(id,{ys,ms})}return chunks.get(id)}
-function ground(x){const id=Math.floor(x/CHUNK),c=getChunk(id),a=mod(x,CHUNK)/SAMPLE,i=Math.min(c.ys.length-2,Math.floor(a)),t=a-i,t2=t*t,t3=t2*t;return (2*t3-3*t2+1)*c.ys[i]+(t3-2*t2+t)*SAMPLE*c.ms[i]+(-2*t3+3*t2)*c.ys[i+1]+(t3-t2)*SAMPLE*c.ms[i+1]}
+function ground(x){const id=Math.floor(x/CHUNK),c=getChunk(id),a=mod(x,CHUNK)/SAMPLE,i=Math.min(c.ys.length-2,Math.floor(a)),t=a-i,t2=t*t,t3=t2*t;return (2*t3-3*t2+1)*c.ys[i]+(t3-2*t2+t)*SAMPLE*c.ms[i]+(-2*t3+3*t2)*c.ys[i+1]+(t3-t2)*SAMPLE*c.ms[i+1]+cliffAt(x)}
+/* ------------------------------- STUP -------------------------------
+   Bratte kanter der bakken faller d piksler over en kort bredde e (nesten
+   loddrett). Stupene legges ut fra seed, og blir høyere utover i løypa.
+   kind: 'fall' = frossen foss, 'wall' = bergvegg. base er summen av alle
+   tidligere fall, så ground() bare legger til ett tall. Ingen stup på menyen. */
+let cliffs=[],cliffsOn=false;
+function addCliff(){const k=cliffs.length,prev=cliffs[k-1],x=prev?prev.x+prev.e+5200+hash(seed*.37+k*13.1)*3600:3600,d=Math.round(320+hash(seed*.71+k*7.3)*200+Math.min(k*70,380)),e=Math.round(26+d*.05);cliffs.push({x,d,e,k,base:prev?prev.base+prev.d:0,kind:hash(seed*.53+k*3.7)<.5?'fall':'wall'})}
+function cliffAt(x){if(!cliffsOn)return 0;while(!cliffs.length||cliffs[cliffs.length-1].x<x+5000)addCliff();for(let i=cliffs.length-1;i>=0;i--){const c=cliffs[i];if(x>=c.x){const t=Math.min(1,(x-c.x)/c.e);return c.base+c.d*t*t*(3-2*t)}}return 0}
+function cliffNear(x,before,after){if(!cliffsOn)return null;cliffAt(x);for(const c of cliffs)if(x>c.x-before&&x<c.x+c.e+after)return c;return null}
 function slope(x){return (ground(x+2)-ground(x-2))/4}
 function angleAt(x){return Math.atan(slope(x))}
 function curvature(x){return (ground(x+5)-2*ground(x)+ground(x-5))/25}
@@ -109,24 +118,25 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
    Bevegelige figurer holder seg innenfor sitt eget gruppeområde. */
 const common=['rock','stump','ice','log','gap','sign'];
 const weird=['moose','penguin','snowman','cheese','beaver','dentist','duck','tractor','bun','dog','ufo','sheep','piano','picnic','treeball'];
-const specs={branch:[80,120],laundry:[100,152],geese:[90,135],rock:[45,32],stump:[40,37],ice:[48,33],log:[69,28],gap:[82,8],sign:[43,60],moose:[87,84],penguin:[49,54],snowman:[47,63],cheese:[64,62],beaver:[64,43],dentist:[59,62],duck:[70,58],tractor:[83,65],bun:[65,63],dog:[72,47],ufo:[83,57],sheep:[65,53],piano:[78,65],picnic:[85,42],treeball:[48,61]};
+const specs={laundry:[100,152],geese:[90,135],rock:[45,32],stump:[40,37],ice:[48,33],log:[69,28],gap:[82,8],sign:[43,60],moose:[87,84],penguin:[49,54],snowman:[47,63],cheese:[64,62],beaver:[64,43],dentist:[59,62],duck:[70,58],tractor:[83,65],bun:[65,63],dog:[72,47],ufo:[83,57],sheep:[65,53],piano:[78,65],picnic:[85,42],treeball:[48,61]};
 const intros={laundry:'Noen har hengt opp klesvasken midt i bakken!',geese:'Gjess i lavt flyvær!',moose:'En elg med vaffel. Helt vanlig tirsdag.',penguin:'Sparkesykkel? Her oppe?!',snowman:'Snømannen vil ha snøballkrig!',cheese:'Her kommer osten i full fart!',beaver:'Beveren har glemt å søke byggetillatelse.',dentist:'Tannlegetime i bakken? Nei takk!',duck:'Badeanda har tatt feil av badekaret.',tractor:'Traktoren har fått vinterføtter!',bun:'En kanelbolle med dårlig brems!',dog:'Denne hunden har skikkelig stil.',ufo:'De leter etter intelligent skiføre.',sheep:'Ull utenpå ull. Veldig varmt.',piano:'Pass opp for et flygel uten vinger!',picnic:'Ekornas piknik er visst midt i løypa.',treeball:'Trærne spiller skittent … med ren snø!'};
 const bubbles={laundry:'Ikke se!',geese:'Gakk gakk!',moose:'Nam!',penguin:'Pling!',snowman:'Ta imot!',cheese:'Ost og fart!',beaver:'Jobber her!',dentist:'Gap opp!',duck:'Kvakk!',tractor:'Tøff tøff!',bun:'Snurr!',dog:'Voff, så kult!',ufo:'Jordboer?',sheep:'Bææ!',piano:'Pling plong!',picnic:'Nøtt igjen!',treeball:'Snøball!'};
 /* Dukk-hindringer henger over løypa: Asbjørn treffer dem hvis hodet er over
-   low og føttene under high (piksler over bakken). Greina går helt opp i treet,
-   så den må dukkes under; klessnora og gjessene kan også hoppes over. */
-const overhead={branch:{low:100,high:900},laundry:{low:100,high:152},geese:{low:100,high:135}};
+   low og føttene under high (piksler over bakken). De kan dukkes under eller
+   hoppes over med et høyt hopp. */
+const overhead={laundry:{low:100,high:152},geese:{low:100,high:135}};
 function makeObstacle(type,x,group){const [w,h]=specs[type];return {id:nextId++,type,x,baseX:x,w,h,group,phase:rand(0,TAU),notified:false,shot:false,motion:0,hop:0}}
 function spawnObstacles(){const horizon=p.x+Math.max(1600,W/scale+700);while(nextObstacle<horizon){const meters=nextObstacle/10,diff=clamp(meters/1500,0,1),diff2=clamp((meters-1500)/2500,0,1);if(meters>550&&mod(meters,1200)>990){nextObstacle+=650;continue}let x=nextObstacle;
  // Unngå skarpe ramper og krev et oversiktlig innkjøringsområde.
  for(let n=0;n<12;n++){if(Math.abs(curvature(x))<.0018&&Math.abs(curvature(x-100))<.003&&Math.abs(slope(x))<.54)break;x+=45}
+ const cl=cliffNear(x,650,1500)||cliffNear(x+400,650,1500);if(cl){nextObstacle=cl.x+cl.e+1500;continue}
  const odd=meters>110&&Math.random()<.22+diff*.48;let type=odd?weird[Math.floor(Math.random()*weird.length)]:common[Math.floor(Math.random()*common.length)];
  if(meters<120)type=['rock','stump','ice'][Math.floor(Math.random()*3)];
  // Dukk-hindringer fra 260 m; ikke i de bratteste partiene, der hodehøyden varierer mye.
- const ducking=meters>260&&Math.abs(slope(x))<.42&&Math.random()<.16+.06*diff;if(ducking)type=odd?(Math.random()<.5?'laundry':'geese'):'branch';
+ const ducking=meters>260&&Math.abs(slope(x))<.42&&Math.random()<.16+.06*diff;if(ducking)type=Math.random()<.5?'laundry':'geese';
  const group=nextId,o=makeObstacle(type,x,group);if(meters>550&&odd&&['cheese','bun','penguin','duck','geese'].includes(type))o.motion=1;if(meters>950&&['sheep','penguin'].includes(type)||meters>1500&&['dog','duck'].includes(type)&&Math.random()<diff2+.3)o.hop=1;obstacles.push(o);
  let width=o.w;
- // Etter 1500 m: oftere par, og etter en grein kan det komme noe å hoppe over.
+ // Etter 1500 m: oftere par, og etter en dukk-hindring kan det komme noe å hoppe over.
  if(ducking&&meters>1500&&Math.random()<.15+.35*diff2){const partner=makeObstacle(['rock','stump','ice'][Math.floor(Math.random()*3)],x+300,group);obstacles.push(partner);width+=300}
  else{const pairChance=meters<380||ducking||type==='gap'||type==='sign'?0:odd?(meters>1500?.1+.35*diff2:0):.25+.3*diff2;
   if(Math.random()<pairChance){const pool=meters>1500?['ice','stump','rock','log']:['ice','stump'],kind=pool[Math.floor(Math.random()*pool.length)],gapX=o.w/2+45+specs[kind][0]/2;obstacles.push(makeObstacle(kind,x+gapX,group));width+=gapX}}
@@ -148,7 +158,7 @@ function tickObstacles(dt){for(const o of obstacles){if(o.motion)o.x=o.baseX+Mat
 /* --------------------- SPILLTILSTANDER / UI / LAGRING --------------------- */
 function setState(s){state=s;$('startScreen').classList.toggle('hidden',s!=='menu');$('pauseScreen').classList.toggle('hidden',s!=='paused');$('overScreen').classList.toggle('hidden',s!=='over');$('hud').classList.toggle('hidden',s==='menu');$('pause').classList.toggle('hidden',!['playing','paused'].includes(s));$('pause').textContent=s==='paused'?'▶':'Ⅱ';$('pause').setAttribute('aria-label',s==='paused'?'Fortsett spillet':'Sett spillet på pause');$('touchLegend').classList.toggle('hidden',s!=='playing'||!matchMedia('(pointer:coarse)').matches);updateAudio()}
 function toast(text,duration=2){$('toast').textContent=text;toastClock=duration}
-function startGame(){initAudio();seed=Math.floor(rand(1,100000));chunks.clear();obstacles=[];particles=[];tracks=[];debris=[];popups=[];projectiles=[];nextId=1;nextObstacle=950;milestone=0;time=0;scoreBonus=0;combo=1;comboClock=0;bestCombo=1;totalFlips=0;lastTrack=0;crashClock=0;toastClock=0;newRecord=false;$('toast').textContent='';clearInput();
+function startGame(){initAudio();seed=Math.floor(rand(1,100000));chunks.clear();cliffs=[];cliffsOn=true;obstacles=[];particles=[];tracks=[];debris=[];popups=[];projectiles=[];nextId=1;nextObstacle=950;milestone=0;time=0;scoreBonus=0;combo=1;comboClock=0;bestCombo=1;totalFlips=0;lastTrack=0;crashClock=0;toastClock=0;newRecord=false;$('toast').textContent='';clearInput();
  p={x:80,y:ground(80)-31,vx:315,vy:0,angle:angleAt(80),grounded:true,coyote:.105,boost:0,airTime:0,turnProgress:0,turnDirection:0,flips:0,front:0,back:0,tricking:false,jumpSquash:0,duckAmount:0,crashSpin:0,invulnerable:0};
  setState('playing');updateCamera(1,true);spawnObstacles();accumulator=0;
  if(!tutorialSeen){tipClock=9;$('tip').textContent=matchMedia('(pointer:coarse)').matches?'Høyre: hopp • hold for salto. Venstre: dukk / baklengs. Slipp før landing!':'Mellomrom: hopp. → / ←: salto i luften. Slipp og land på skiene!';$('tip').classList.remove('hidden');$('tip').style.opacity=1;tutorialSeen=true;save('asbjorn-ski-help-v1','1')}else{tipClock=4;$('tip').textContent='Tips: ett helt omløp + ski langs bakken = salto!';$('tip').classList.remove('hidden');$('tip').style.opacity=1}updateHUD();
@@ -163,7 +173,7 @@ $('start').onclick=startGame;$('retry').onclick=()=>{if(restartReady())startGame
 
 /* --------------------- FYSIKK / SALTOER / KOLLISJONER --------------------- */
 // jumped: lufta kom fra et hopp (ikke en kul). assist: hvor mye landingshjelpen har rettet opp.
-function resetAir(){p.airTime=0;p.turnProgress=0;p.turnDirection=0;p.flips=0;p.front=0;p.back=0;p.tricking=false;p.jumped=false;p.assist=0}
+function resetAir(){p.airTime=0;p.turnProgress=0;p.turnDirection=0;p.flips=0;p.front=0;p.back=0;p.tricking=false;p.jumped=false;p.assist=0;p.peakY=p.y}
 function jump(){p.grounded=false;p.coyote=0;p.vy=slope(p.x)*p.vx-570;p.jumpSquash=.17;resetAir();p.jumped=true;jumpBuffer=0;for(const t of touches.values())if(t.side==='right')t.lift=true;snowBurst(p.x,p.y+31,10);sfx('jump')}
 /* Tilgivende landing: under SAFE er alt fint, mellom SAFE og WOBBLE blir det en
    vaklete landing (mindre fart, halve saltopoeng, kombo øker ikke), og først over
@@ -176,15 +186,18 @@ const COMBO_TIME=5;
 function keepCombo(){comboClock=COMBO_TIME}
 function breakCombo(){if(combo>1)popup('Kombo brutt',p.x,p.y-85,'#e3eef6');combo=1;comboClock=0}
 function countFlip(dir){p.flips++;if(dir>0)p.front++;else p.back++;sfx('flip');sparkBurst(p.x,p.y,6);popup(p.flips+' × salto',p.x,p.y-73,'#ffffff')}
+// Bonus for å lande et langt fall (10 px = 1 meter).
+function dropBonus(){const drop=ground(p.x)-31-p.peakY;if(drop<260)return;const m=Math.round(drop/10),points=m*2;scoreBonus+=points;popup('Stup på '+m+' m! +'+points,p.x-10,p.y-(p.flips?167:85),'#c9f0ff');snowBurst(p.x,p.y+31,25)}
 function awardLanding(){const error=Math.abs(norm(p.angle-angleAt(p.x)));if(error>WOBBLE){crash('landing');return false}
  // En nesten fullført salto som lander trygt, teller som hel.
  if(p.tricking&&p.turnProgress>=TAU-SAFE){p.turnProgress=0;countFlip(p.turnDirection)}
  const wobbly=error>SAFE;
- if(wobbly){p.vx*=.8;p.boost=0;p.jumpSquash=.3;sfx('land');snowBurst(p.x,p.y+31,18);p.grounded=true;p.y=ground(p.x)-31;p.angle=angleAt(p.x);p.vy=slope(p.x)*p.vx;
+ if(wobbly){dropBonus();p.vx*=.8;p.boost=0;p.jumpSquash=.3;sfx('land');snowBurst(p.x,p.y+31,18);p.grounded=true;p.y=ground(p.x)-31;p.angle=angleAt(p.x);p.vy=slope(p.x)*p.vx;
   if(p.flips){const points=Math.round((100*p.flips+(p.flips>=2?(p.flips-1)*100:0))*combo/2);scoreBonus+=points;totalFlips+=p.flips;popup('Vaklete salto! +'+points,p.x,p.y-85,'#ffc58a');keepCombo()}else{popup('Oi, nære på!',p.x,p.y-85,'#ffc58a');if(p.jumped)breakCombo()}
   resetAir();return true}
  p.grounded=true;p.y=ground(p.x)-31;p.angle=angleAt(p.x);p.vy=slope(p.x)*p.vx;p.jumpSquash=.15;sfx('land');snowBurst(p.x,p.y+31,12+6*p.flips);
  // Perfekt krever en salto og at spilleren selv slapp rotasjonen nesten riktig.
+ dropBonus();
  const perfect=p.flips>0&&error<9*DEG&&p.assist<12*DEG;
  if(!p.flips&&p.jumped)breakCombo();
  if(p.flips){keepCombo();combo=Math.min(combo+1,8);bestCombo=Math.max(bestCombo,combo);const comboBonus=p.flips>=2?(p.flips-1)*100:0,mixed=p.front>0&&p.back>0?180:0,points=(100*p.flips+comboBonus+mixed)*combo;scoreBonus+=points;totalFlips+=p.flips;p.boost=Math.min(200,p.boost+45*p.flips);let label=p.flips===1?'Salto!':p.flips===2?'Dobbel salto!':p.flips===3?'Trippel salto!':p.flips+' saltoer!';if(mixed)label='Frem og tilbake!';popup(label+' +'+points,p.x,p.y-85,'#ffdc70');sfx('perfect')}
@@ -197,7 +210,7 @@ function physics(dt){time+=dt;jumpBuffer=Math.max(0,jumpBuffer-dt);p.jumpSquash=
  if(combo>1&&p.grounded){comboClock-=dt;if(comboClock<=0)breakCombo()}
  if(jumpBuffer>0&&(p.grounded||p.coyote>0))jump();const oldX=p.x,oldY=p.y;p.x+=p.vx*dt;
  if(p.grounded){const normal=curvature(p.x)*p.vx*p.vx;if(normal>900&&!duck){p.grounded=false;p.vy=s*p.vx;resetAir();p.coyote=.105}else{p.y=ground(p.x)-31;p.angle=angleAt(p.x);p.vy=slope(p.x)*p.vx;p.coyote=.105;if(time-lastTrack>.042){tracks.push({x:p.x,y:p.y+31,a:p.angle});lastTrack=time}if(Math.random()<dt*(duck?75:34))snowBurst(p.x-17,p.y+29,1)}}
- if(!p.grounded){p.airTime+=dt;p.coyote=Math.max(0,p.coyote-dt);const gravity=jumpHeld&&p.airTime<LIFT&&p.vy<0?350:860;p.vy+=gravity*dt;p.y+=p.vy*dt;
+ if(!p.grounded){p.airTime+=dt;p.peakY=Math.min(p.peakY,p.y);p.coyote=Math.max(0,p.coyote-dt);const gravity=jumpHeld&&p.airTime<LIFT&&p.vy<0?350:860;p.vy+=gravity*dt;p.y+=p.vy*dt;
   const turn=currentTurn();if(turn){if(!p.tricking){p.tricking=true;p.turnProgress=0}if(p.turnDirection!==turn){p.turnProgress=0;p.turnDirection=turn}const rotation=turn*8.2*dt;p.angle+=rotation;p.turnProgress+=Math.abs(rotation);while(p.turnProgress>=TAU){p.turnProgress-=TAU;countFlip(turn)}}
   else if(!p.tricking){p.angle+=norm(angleAt(p.x)-p.angle)*Math.min(1,dt*5)}
   else{const err=norm(angleAt(p.x)-p.angle);if(Math.abs(err)<ASSIST){const fix=err*Math.min(1,dt*3.5);p.angle+=fix;p.assist+=Math.abs(fix)}}
@@ -212,7 +225,6 @@ function physics(dt){time+=dt;jumpBuffer=Math.max(0,jumpBuffer-dt);p.jumpSquash=
 /* Krasjtekster for Game over-skjermen. Flere varianter per hindring, og samme
    tekst kommer ikke to ganger på rad. Målgruppe: en åtteåring som skal le. */
 const crashTexts={
- branch:['Grein i panna! Treet sier unnskyld, det har bare veldig lange armer.','Asbjørn glemte å dukke. Greina glemte det ikke.','Plopp! All snøen fra greina rett ned i nakken. Brrr!'],
  laundry:['Asbjørn fikk en truse på hodet. Ikke hans egen.','Klessnora vant. Nå har Asbjørn en sokk i munnen.','Asbjørn har verdens rareste lue nå: en truse med prikker.'],
  geese:['Gakk gakk! Gåsa vant.','Asbjørn fikk fjær i nesa. ATSJO!','Gjessene fløy i V-formasjon. Asbjørn landet i S-formasjon.'],
  rock:['Steinen flyttet seg ikke. Steiner er veldig sta.','Asbjørn ga steinen en klem. Steinen klemte ikke tilbake.','Stein 1 – Asbjørn 0.'],
@@ -250,7 +262,12 @@ function snowBurst(x,y,n){for(let i=0;i<n;i++)particles.push({x,y,vx:rand(-160,7
 function sparkBurst(x,y,n){for(let i=0;i<n;i++)particles.push({x,y,vx:rand(-125,125),vy:rand(-190,-30),life:rand(.35,.85),max:.85,r:rand(2,4),color:i%2?'#ffd96b':'#b2fff0',gravity:250})}
 function popup(text,x,y,color){popups.push({text,x,y,color,life:1.5})}
 function updateEffects(dt){for(const q of particles){q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=q.gravity*dt}particles=particles.filter(q=>q.life>0);if(particles.length>300)particles.splice(0,particles.length-300);for(const q of popups){q.life-=dt;q.y-=24*dt}popups=popups.filter(q=>q.life>0)}
-function updateCamera(dt,snap=false){const player=p||{x:previewX,y:ground(previewX)-31,vx:330},targetScale=Math.min(1.25,Math.max(.56,W/1120),H/550)/(1+Math.max(0,player.vx-330)/1650);scale=snap?targetScale:lerp(scale,targetScale,1-Math.exp(-dt*3));camX=player.x-W*.29/scale;const target=ground(player.x)-H*.68/scale;camY=snap?target:lerp(camY,target,1-Math.exp(-dt*8))}
+// Kameraet følger bakken, men følger Asbjørn når han er høyt over den (stup),
+// og zoomer litt ut i lange fall så man ser hvor høyt det er.
+function updateCamera(dt,snap=false){const player=p||{x:previewX,y:ground(previewX)-31,vx:330},g=ground(player.x),feet=player.y+31,height=Math.max(0,g-feet),zoom=1+clamp((height-160)/900,0,.5),targetScale=Math.min(1.25,Math.max(.56,W/1120),H/550)/(1+Math.max(0,player.vx-330)/1650)/zoom;scale=snap?targetScale:lerp(scale,targetScale,1-Math.exp(-dt*3));camX=player.x-W*.29/scale;const target=Math.min(g,feet+H*.24/scale)-H*.68/scale;camY=snap?target:lerp(camY,target,1-Math.exp(-dt*8));
+ // Bakgrunnen glir opp mens kameraet synker utfor et stup, og rolig tilbake etterpå:
+ // desc er hvor langt kamerafokuset er under bakken uten stup; bgShift er den raske delen av den.
+ const desc=camY+H*.68/scale-(g-cliffAt(player.x));bgSettle=snap?desc:lerp(bgSettle,desc,1-Math.exp(-dt*.8));bgShift=clamp(desc-bgSettle,-300,900)}
 
 /* ----------------------- TEGNEVERKTØY FOR CANVAS ----------------------- */
 function ellipse(x,y,rx,ry,color){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,Math.max(.01,rx),Math.max(.01,ry),0,0,TAU);ctx.fill()}
@@ -271,23 +288,53 @@ function background(){const e=environment(),v=visualTime,x=p?p.x:previewX,g=ctx.
  // Stabile stjerner og animert nordlys med myk innfading om natten.
  if(e.night>.015){for(let i=0;i<70;i++){const sx=hash(i+14)*W,sy=hash(i+58)*H*.55;circle(sx,sy,hash(i+81)*1.3+.5,'rgba(255,255,230,'+(e.night*(.45+.45*Math.sin(v*.8+i)**2))+')')}ctx.save();ctx.globalAlpha=e.night*.22;for(let j=0;j<3;j++){const ag=ctx.createLinearGradient(0,H*.08,0,H*.43);ag.addColorStop(0,'#79ffc000');ag.addColorStop(.5,j%2?'#a18cff':'#63ffd0');ag.addColorStop(1,'#63ffd000');ctx.fillStyle=ag;ctx.beginPath();ctx.moveTo(-20,H*.45);for(let sx=-20;sx<=W+30;sx+=20){const sy=H*(.2+.05*Math.sin(sx/150+v*.16+j)+j*.035);ctx.lineTo(sx,sy)}ctx.lineTo(W+30,H*.5);ctx.closePath();ctx.fill()}ctx.restore()}
  const sunX=W*.77,sunY=H*.21;ctx.save();ctx.globalAlpha=1-e.night*.9;circle(sunX,sunY,34,'#fff0ba44');circle(sunX,sunY,25,'#fff3ca');ctx.restore();if(e.night>.1){ctx.save();ctx.globalAlpha=e.night;circle(W*.82,H*.17,22,'#f2f3db');circle(W*.82-8,H*.17-5,20,rgb(e.top));ctx.restore()}
- // Skyer.
- ctx.save();ctx.globalAlpha=.34-e.night*.18;for(let i=0;i<7;i++){let cx=mod(i*241-x*.045+v*2,W+280)-140,cy=H*(.14+hash(i+20)*.22);ellipse(cx,cy,65,12,'#fff');ellipse(cx-20,cy-9,32,16,'#fff');ellipse(cx+22,cy-7,39,17,'#fff')}ctx.restore();
+ // Skyer. Lagene under flyttes med ulik parallakse når Asbjørn faller utfor stup.
+ ctx.save();ctx.translate(0,-bgShift*scale*.04);ctx.save();ctx.globalAlpha=.34-e.night*.18;for(let i=0;i<7;i++){let cx=mod(i*241-x*.045+v*2,W+280)-140,cy=H*(.14+hash(i+20)*.22);ellipse(cx,cy,65,12,'#fff');ellipse(cx-20,cy-9,32,16,'#fff');ellipse(cx+22,cy-7,39,17,'#fff')}ctx.restore();
+ ctx.restore();
  // 1. Fjerne fjell.
+ ctx.save();ctx.translate(0,-bgShift*scale*.08);
  const mountainSpacing=260,offset=x*.065;for(let i=Math.floor(offset/mountainSpacing)-1;i<(offset+W)/mountainSpacing+2;i++){const mx=i*mountainSpacing-offset,peak=H*.33-hash(i+11)*H*.13,base=H*.70;polygon([[mx-160,base],[mx+100,peak],[mx+340,base]],rgb(e.mount.map(c=>c+19)));
   // Snølua følger fjellsidene: kantpunktene ligger på sidene, og den nedre kanten
   // er takkete. Dybden er en andel av fjellhøyden, så den passer alle skjermstørrelser.
   const h=base-peak,at=(side,f)=>[mx+100+side*f,peak+h*f],fL=.27+hash(i+31)*.1,fR=.24+hash(i+37)*.1,cap=[[mx+100,peak],at(240,fR)];
   for(let k=1;k<6;k++){const t=k/6,f=lerp(fR,fL,t)+(k%2?.06+hash(i+k*7)*.05:-.05),c=at(lerp(240,-260,t),lerp(fR,fL,t));cap.push([c[0]+(hash(i+k*13)-.5)*10,peak+h*f])}
   cap.push(at(-260,fL));polygon(cap,e.night>.65?'#b5c9df':'#f0f5fb')}
+ ctx.restore();
  // 2. Åser og skog på mellomavstand.
- ctx.fillStyle=rgb(e.mount);ctx.beginPath();ctx.moveTo(0,H);for(let sx=-20;sx<W+30;sx+=20)ctx.lineTo(sx,H*.60+Math.sin((sx+x*.15)/170)*24+Math.sin((sx+x*.15)/71)*8);ctx.lineTo(W,H);ctx.fill();
+ ctx.save();ctx.translate(0,-bgShift*scale*.16);
+ ctx.fillStyle=rgb(e.mount);ctx.beginPath();ctx.moveTo(0,H+900);for(let sx=-20;sx<W+30;sx+=20)ctx.lineTo(sx,H*.60+Math.sin((sx+x*.15)/170)*24+Math.sin((sx+x*.15)/71)*8);ctx.lineTo(W,H+900);ctx.fill();
  const off=x*.22;for(let i=Math.floor(off/49)-2;i<(off+W)/49+2;i++){const sx=i*49-off,by=H*.66+Math.sin(i*.63)*17;fir(sx,by,.52+hash(i+3)*.45,rgb(e.trees),false)}
+ ctx.restore();
  // 3. Nære bakgrunnstrær med parallakse, uten kollisjon.
+ ctx.save();ctx.translate(0,-bgShift*scale*.3);
  const off2=x*.46;for(let i=Math.floor(off2/181)-1;i<(off2+W)/181+2;i++){const sx=i*181-off2,by=H*.73+Math.sin(i)*19;fir(sx,by,.8+hash(i+144)*.6,rgb(e.trees.map(c=>c*.83)),true)}
+ ctx.restore();
  return e;
 }
-function drawTerrain(){const left=camX-70,right=camX+W/scale+70,bottom=camY+H/scale+200;ctx.beginPath();ctx.moveTo(left,bottom);for(let x=left;x<=right;x+=12)ctx.lineTo(x,ground(x));ctx.lineTo(right,bottom);ctx.closePath();const grad=ctx.createLinearGradient(0,ground(p?p.x:previewX),0,bottom);grad.addColorStop(0,'#f5fbff');grad.addColorStop(.32,'#dfedf7');grad.addColorStop(1,'#bad5e9');ctx.fillStyle=grad;ctx.fill();ctx.beginPath();for(let x=left;x<=right;x+=12){const y=ground(x);x===left?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.lineWidth=4;ctx.strokeStyle='#ffffff';ctx.stroke();
+/* Stupveggen tegnes oppå terrenget: en frossen foss (is med striper, istapper
+   og en frossen kulp nederst) eller en bergvegg (stein med lag og snøhyller).
+   Skyer og fugler midt i stupet viser hvor høyt fallet er. */
+function drawCliffs(left,right){if(!cliffsOn)return;const v=visualTime;for(const c of cliffs){if(c.x>right+60||c.x+c.e+800<left)continue;
+ const cx=c.x,top=ground(cx-1),bot=ground(cx+c.e+1),D=bot-top,ice=c.kind==='fall';
+ const face=[];for(let j=0;j<=12;j++){const x=cx+c.e*j/12;face.push([x,ground(x)])}
+ const inner=[];for(let j=10;j>=0;j--){const f=j/10;inner.push([cx-16-D*(.1+.12*f)-hash(c.k*31+j)*20,top+D*f+(j===0?12:0)])}
+ const body=[...face,[cx+c.e+4,bot+16],[cx-26-D*.22,bot+16],...inner];
+ if(ice){const g=ctx.createLinearGradient(0,top,0,bot);g.addColorStop(0,'#e9f9fe');g.addColorStop(1,'#93d2ea');ctx.fillStyle=g;ctx.beginPath();body.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fill();
+  ctx.save();ctx.clip();for(let j=0;j<9;j++){const sx=cx-D*.3+j*(D*.3+c.e)/8+hash(c.k+j)*8;line([[sx,top],[sx+3,top+D*.5],[sx,bot+10]],j%2?'#ffffffb0':'#77c0dd90',j%3?3:5)}ctx.restore();
+  for(let j=0;j<6;j++){const ix=cx-4+j*5,len=12+hash(c.k*7+j)*26;polygon([[ix-3,top+1],[ix+3,top+1],[ix+1,top+len]],'#d7f3fc')}
+  // Frossen elv på toppen og frossen kulp nederst.
+  const riv=[];for(let x=cx-240;x<=cx;x+=12)riv.push([x,ground(x)+3]);line(riv,'#bfe7f6',6);
+  ctx.save();ctx.translate(cx+c.e+80,ground(cx+c.e+80)+3);ctx.rotate(angleAt(cx+c.e+80));ellipse(0,0,78,7,'#c6ecf8');ellipse(-10,-1,40,2.5,'#ffffffcc');ctx.restore()}
+ else{polygon(body,'#7f8da0');ctx.save();ctx.beginPath();body.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.clip();
+  for(let j=1;j<7;j++){const y=top+D*j/7,w=D*.5;line([[cx-w,y+hash(c.k+j)*10],[cx-w*.5,y-6],[cx-w*.2,y+4],[cx+c.e,y-3]],'#65738a',3);ellipse(cx-D*.08-hash(c.k*3+j)*30,y-5,16+hash(j)*12,3.5,'#eef6fb')}
+  ctx.restore();line(face,'#5d6a7e',3)}
+ // Snøkant på toppen.
+ const lip=[];for(let x=cx-D*.25;x<=cx+2;x+=10)lip.push([x,ground(x)+1]);line(lip,'#ffffff',8);
+ // Skyer og fugler i lufta ved siden av stupet.
+ for(let i=0;i<2;i++){const sx=cx+c.e+150+i*240+Math.sin(v*.3+i+c.k)*18,sy=top+D*(.4+.28*i);ctx.globalAlpha=.85;ellipse(sx,sy,70,13,'#fff');ellipse(sx-22,sy-10,34,17,'#fff');ellipse(sx+24,sy-8,40,16,'#fff');ctx.globalAlpha=1}
+ for(let i=0;i<3;i++){const bx=cx+c.e+95+i*60+Math.sin(v*.8+i*2)*25,by=top+D*(.2+.17*i)+Math.sin(v*1.3+i)*6,f=Math.sin(v*10+i*1.7);line([[bx-16,by-7*f],[bx-7,by-2],[bx,by+2],[bx+7,by-2],[bx+16,by-7*f]],'#2f4558',3)}
+}}
+function drawTerrain(){const left=camX-70,right=camX+W/scale+70,bottom=camY+H/scale+200;const step=x=>cliffNear(x,14,14)?3:12;ctx.beginPath();ctx.moveTo(left,bottom);for(let x=left;x<=right;x+=step(x))ctx.lineTo(x,ground(x));ctx.lineTo(right,bottom);ctx.closePath();const grad=ctx.createLinearGradient(0,ground(p?p.x:previewX),0,bottom);grad.addColorStop(0,'#f5fbff');grad.addColorStop(.32,'#dfedf7');grad.addColorStop(1,'#bad5e9');ctx.fillStyle=grad;ctx.fill();ctx.beginPath();for(let x=left;x<=right;x+=step(x)){const y=ground(x);x===left?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.lineWidth=4;ctx.strokeStyle='#ffffff';ctx.stroke();drawCliffs(left,right);
  // Subtil snøstruktur og deterministisk glitter, uten global lagring.
  for(let i=Math.floor(left/53);i<right/53;i++){const x=i*53+hash(i+16)*28,y=ground(x)+19+hash(i+44)*180;ellipse(x,y,6+hash(i)*8,1.3,'#b9d3e340');if(hash(i+8)>.53)star(x+17,y-8,2,.3+.35*Math.sin(visualTime*1.8+i)**2)}
  ctx.strokeStyle='#9cbcc44d';ctx.lineWidth=1.6;for(const t of tracks){ctx.save();ctx.translate(t.x,t.y+2);ctx.rotate(t.a);line([[-15,0],[0,0]],'#9fbccd75',1.7);line([[-15,5],[0,5]],'#acc5d15e',1.2);ctx.restore()}
@@ -326,13 +373,7 @@ function drawPlayer(){const g=ground(p.x),height=Math.max(0,g-(p.y+31));ctx.save
 
 /* -------------------- TEGNING AV HINDRINGER, UTEN BILDER -------------------- */
 function drawObstacle(o){const x=o.x,y=obstacleY(o),t=o.type,w=o.w,h=o.h,v=visualTime+o.phase;ctx.save();ctx.translate(x,y);if(!overhead[t])ctx.rotate(angleAt(x)*.65);ellipse(0,2,w*.6,5,'#7b9daf35');
- if(t==='branch'){
-  // Stort grantre ved siden av løypa med én lang, snøtung grein rett over den.
-  line([[52,0],[52,-330]],'#6e5a55',12);for(let i=0;i<4;i++){const b=-160-i*52,bw=74-i*13;polygon([[52-bw,b],[52,b-92],[52+bw,b]],'#4d7f86');polygon([[52-bw*.7,b-16],[52,b-92],[52+bw*.55,b-22],[56,b-30],[44,b-24]],'#e8f5fa')}
-  line([[52,-114],[20,-112],[-20,-110],[-54,-113]],'#6e5a55',7);for(let k=0;k<5;k++){const cx=-46+k*21,sway=Math.sin(v*2+k)*1.5;ellipse(cx+sway,-108,15,8,'#4d7f86');ellipse(cx+sway,-117,12,4,'#eef8fc')}
-  for(let k=0;k<3;k++){const fall=mod(v*28+k*31,90);ctx.globalAlpha=1-fall/90;circle(-30+k*25+Math.sin(v+k)*4,-104+fall,1.8,'#fff');ctx.globalAlpha=1}
- }
- else if(t==='laundry'){
+ if(t==='laundry'){
   // Klessnor mellom to stolper bak løypa, med truse, sokk og t-skjorte.
   line([[-56,0],[-56,-165]],'#8c7466',4);line([[56,0],[56,-165]],'#8c7466',4);const ropeY=xx=>{const tt=(xx+56)/112;return -154+18*4*tt*(1-tt)};ctx.strokeStyle='#d9cfc0';ctx.lineWidth=2;ctx.beginPath();for(let xx=-56;xx<=56;xx+=8)xx===-56?ctx.moveTo(xx,ropeY(xx)):ctx.lineTo(xx,ropeY(xx));ctx.stroke();
   const sw=Math.sin(v*2.2)*2,a=ropeY(-30),b=ropeY(0),c=ropeY(30);
